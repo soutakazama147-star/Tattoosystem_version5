@@ -7,6 +7,8 @@
 // Needs in the HTML: <input type="file" id="reference"> placed BEFORE #styleGrid,
 // and <small id="imageHint"></small> under it.
 // The uploaded file name picks the Tattoo Placement (fullsleeve.jpg -> Full Sleeve).
+// The placement also limits the Side (fullback.jpg -> Center, fullsleeve.jpg -> Left/Right)
+// and picks the Size (fullback.jpg -> Large, fullsleeve.jpg -> Medium).
 //
 // SAVING: this file saves the booking by itself (see saveBooking below). No receipt popup.
 // Route: POST /api/appointments (server.js)
@@ -176,6 +178,101 @@ document.addEventListener('DOMContentLoaded', function () {
         return '';
     }
 
+    // ---------- SIDE RULES (depende sa placement) ----------
+
+    function getAllowedSides(placement) {
+        var p = norm(placement);
+        var all = ['left', 'right', 'center'];
+
+        if (!p || p === 'other') { return all; }
+        if (p === 'fullchest') { return ['center']; }
+
+        // Left o Right lang
+        if (/sleeve|arm|wrist|hand|finger|shoulder|leg|thigh|calf|knee|ankle|foot|feet|rib|hip|ear|elbow/.test(p)) {
+            return ['left', 'right'];
+        }
+
+        // Center lang
+        if (/back|spine|stomach|abdomen|sternum/.test(p)) { return ['center']; }
+
+        return all;   // Chest, Neck, at iba pa
+    }
+
+    function applySideRules() {
+        if (!sideSelect || !placementSelect) { return; }
+
+        var allowed = getAllowedSides(placementSelect.value);
+        var before = sideSelect.value;
+        var forced = '';
+
+        for (var i = 0; i < sideSelect.options.length; i++) {
+            var o = sideSelect.options[i];
+            if (!o.value) { continue; }            // "Select side" placeholder
+            var ok = allowed.indexOf(o.value.toLowerCase()) !== -1;
+            o.disabled = !ok;
+            o.hidden = !ok;
+            if (ok && allowed.length === 1) { forced = o.value; }
+        }
+
+        if (forced) {
+            sideSelect.value = forced;             // automatic Center
+        } else if (before && allowed.indexOf(before.toLowerCase()) === -1) {
+            sideSelect.value = '';                 // hindi pwede ang dating side
+        }
+
+        if (sideSelect.value !== before) { fire(sideSelect); }
+    }
+
+    // ---------- SIZE RULES (automatic size depende sa placement) ----------
+    // Dito mo palitan kung gusto mong ibang size ang isang placement.
+
+    var lastSizedPlacement = '';
+
+    function getAutoSize(placement) {
+        var p = norm(placement);
+        if (!p || p === 'other') { return ''; }
+
+        if (/fullback|backpiece|fullchest|fullleg/.test(p)) { return 'large'; }
+
+        if (/sleeve|back|chest|arm|shoulder|thigh|leg|calf|rib|stomach|abdomen|spine|hip/.test(p)) {
+            return 'medium';
+        }
+
+        if (/wrist|hand|finger|ankle|foot|feet|ear|neck|elbow|knee|sternum/.test(p)) { return 'small'; }
+
+        return '';   // walang rule: ang client ang pipili
+    }
+
+    function applySizeRules() {
+        if (!sizeSelect || !placementSelect) { return; }
+
+        // Minimalist: fixed size mula sa clientdashboard.js, huwag galawin
+        if ((typeSelect && /minimal/i.test(typeSelect.value)) || sizeSelect.disabled) {
+            lastSizedPlacement = '';
+            return;
+        }
+
+        // Isang beses lang bawat bagong placement, para mapalitan pa rin ng client
+        var placement = placementSelect.value;
+        if (placement === lastSizedPlacement) { return; }
+        lastSizedPlacement = placement;
+
+        var size = getAutoSize(placement);
+        if (!size) { return; }
+
+        for (var i = 0; i < sizeSelect.options.length; i++) {
+            var o = sizeSelect.options[i];
+            if (!o.value || o.disabled) { continue; }
+            if (norm(o.value).indexOf(size) === 0 || norm(o.textContent).indexOf(size) === 0) {
+                if (sizeSelect.value !== o.value) {
+                    sizeSelect.value = o.value;
+                    fire(sizeSelect);   // para ma-update ng clientdashboard.js ang price
+                }
+                return;
+            }
+        }
+    }
+
     function setHint(text, isError) {
         if (!imageHint) { return; }
         imageHint.textContent = text;
@@ -204,16 +301,22 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             hasImage = true;
+            if (sideSelect) { sideSelect.value = ''; }   // burahin ang side ng lumang image
             placementSelect.value = match.value; // auto-select placement from file name
+            lastSizedPlacement = '';             // bagong image = i-apply ulit ang size
             fire(placementSelect);
 
             var side = findSide(file.name);
-            if (side && sideSelect) {
+            if (side && sideSelect &&
+                getAllowedSides(match.value).indexOf(side.toLowerCase()) !== -1) {
                 sideSelect.value = side;
                 fire(sideSelect);
             }
+            applySideRules();
 
-            setHint('Placement: ' + optionLabel(match) + (side ? ' (' + side + ')' : ''), false);
+            var finalSide = sideSelect ? sideSelect.value : '';
+            setHint('Placement: ' + optionLabel(match) +
+                (finalSide ? ' (' + finalSide + ')' : ' - pumili ng side'), false);
             sync();
         });
     }
@@ -397,6 +500,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function sync() {
+        applySideRules();
+        applySizeRules();
         syncStyleCards();
         updateSummary();
     }
@@ -552,10 +657,15 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault();
         e.stopImmediatePropagation();
 
+        applySideRules();
+
         var problem = '';
 
         if (!hasImage) {
             problem = 'Please insert a reference image (e.g. fullsleeve.jpg).';
+        } else if (sideSelect && placementSelect && placementSelect.value &&
+                   placementSelect.value !== 'Other' && !sideSelect.value) {
+            problem = 'Please choose a side for your tattoo placement.';
         } else if (!typeSelect || !typeSelect.value) {
             problem = 'Please choose a tattoo style.';
         } else if (!dateInput || !dateInput.value) {
@@ -582,6 +692,7 @@ document.addEventListener('DOMContentLoaded', function () {
             viewYear = n.year;
             viewMonth = n.month;
             hasImage = false;
+            lastSizedPlacement = '';
             setHint('', false);
             renderCalendar();
             renderTimes();
