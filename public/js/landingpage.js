@@ -1,35 +1,82 @@
-// landingpage.js  (Node 13 safe: no ?. or ??)
-const express = require('express');
-const router = express.Router();
+// public/js/landingpage.js  (BROWSER script)
+(function () {
+  var MOBILE = window.matchMedia('(max-width: 768px)');
+  var topbar = document.querySelector('.topbar');
+  var links = document.querySelector('.top-links');
+  if (!topbar || !links) return;
 
-// ---- adjust these to match your app ----
-const ADMIN_URL = '/admindashboard';    // where admins go
-const CLIENT_URL = '/clientdashboard';  // where clients go
-const ADMIN_ROLE = 'admin';             // value stored in the session for admins
-
-function currentUser(req) {
-  return (req.session && req.session.user) ? req.session.user : null;
-}
-
-function dashboardFor(user) {
-  return user.role === ADMIN_ROLE ? ADMIN_URL : CLIENT_URL;
-}
-
-// Landing page: gives the template loggedIn + loginUrl
-router.get('/', (req, res) => {
-  const user = currentUser(req);
-  res.render('landingpage', {
-    loggedIn: Boolean(user),
-    loginUrl: user ? dashboardFor(user) : '/login'
+  Array.prototype.forEach.call(links.children, function (el) {
+    if (el.querySelector('.txt')) return;
+    var span = document.createElement('span');
+    span.className = 'txt';
+    while (el.firstChild) span.appendChild(el.firstChild);
+    el.appendChild(span);
   });
-});
 
-// Already logged in? /login skips the form and goes straight to the dashboard.
-// Mount this router BEFORE your existing login routes.
-router.get('/login', (req, res, next) => {
-  const user = currentUser(req);
-  if (user) return res.redirect(dashboardFor(user));
-  next();
-});
+  var burger = topbar.querySelector('.hamburger');
+  if (!burger) {
+    burger = document.createElement('button');
+    burger.type = 'button';
+    burger.className = 'hamburger';
+    burger.hidden = true;
+    burger.setAttribute('aria-label', 'Menu');
+    burger.innerHTML = '<span class="bar"></span><span class="bar"></span><span class="bar"></span>';
+    topbar.appendChild(burger);
+  }
+  if (!links.id) links.id = 'top-links';
+  burger.setAttribute('aria-controls', links.id);
+  burger.setAttribute('aria-expanded', 'false');
 
-module.exports = router;
+  function setTop() {
+    topbar.style.setProperty('--menu-top', topbar.getBoundingClientRect().bottom + 'px');
+  }
+  function close() {
+    links.classList.remove('open');
+    burger.classList.remove('active');
+    burger.setAttribute('aria-expanded', 'false');
+  }
+  function open() {
+    setTop();
+    links.classList.add('open');
+    burger.classList.add('active');
+    burger.setAttribute('aria-expanded', 'true');
+  }
+  function sync() {
+    if (MOBILE.matches) {
+      topbar.classList.add('menu-ready');
+      burger.hidden = false;
+      setTop();
+    } else {
+      topbar.classList.remove('menu-ready');
+      burger.hidden = true;
+      close();
+    }
+  }
+
+  burger.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (links.classList.contains('open')) close(); else open();
+  });
+  links.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('a, button')) close();
+  });
+  document.addEventListener('click', function (e) {
+    if (!links.classList.contains('open')) return;
+    if (links.contains(e.target) || burger.contains(e.target)) return;
+    close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && links.classList.contains('open')) {
+      close();
+      burger.focus();
+    }
+  });
+  window.addEventListener('resize', function () {
+    if (MOBILE.matches) setTop();
+  });
+
+  if (MOBILE.addEventListener) MOBILE.addEventListener('change', sync);
+  else MOBILE.addListener(sync);
+
+  sync();
+})();
