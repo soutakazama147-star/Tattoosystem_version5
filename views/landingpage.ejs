@@ -46,7 +46,7 @@
       <a class="link-item" href="/aboutpublic" target="_blank" rel="noopener"><span class="txt">About us</span></a>
 
       <% if (isLoggedIn) { %>
-        <a class="btn btn-primary" href="<%= accountUrl %>"><span class="txt">Dashboard</span></a>
+        <a class="btn btn-primary" href="<%= accountUrl %>"><span class="txt">Log in</span></a>
       <% } else { %>
         <a class="btn btn-primary" href="/login"><span class="txt">Log in</span></a>
       <% } %>
@@ -231,7 +231,7 @@
       <div>
         <p class="foot-head">Account</p>
         <% if (isLoggedIn) { %>
-          <a href="<%= accountUrl %>">Dashboard</a>
+          <a href="<%= accountUrl %>">logout</a>
           <a href="/logout">Log out</a>
         <% } else { %>
           <a href="/login">Log in</a>

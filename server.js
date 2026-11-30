@@ -977,11 +977,6 @@ const initializeAdmin = async () => {
 
             await admin.save();
 
-            console.log("=================================");
-            console.log("✅ ADMIN ACCOUNT READY");
-            console.log("Username:", admin.username);
-            console.log("Role:", admin.role);
-            console.log("=================================");
         }
 
     } catch (error) {
@@ -1446,8 +1441,6 @@ app.use("/api", (req, res) => {
 
 const startServer = async () => {
     try {
-        console.log("Connecting to MongoDB...");
-
         await connectDB();
         await initializeAdmin();
 

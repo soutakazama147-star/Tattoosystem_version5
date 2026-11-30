@@ -13,16 +13,19 @@ async function connectDB() {
     process.exit(1);
   }
 
-  console.log("Connecting to MongoDB...");
+  console.log("Connecting to MongoDB Atlas...");
 
   connecting = mongoose
     .connect(uri, {
+      useNewUrlParser: true,      // fixes the URL string parser warning
+      useUnifiedTopology: true,   // fixes the Server Discovery warning
+      useCreateIndex: true,       // fixes the ensureIndex warning
       serverSelectionTimeoutMS: 10000, // fail fast instead of hanging
       socketTimeoutMS: 45000,
-      maxPoolSize: 10,
+      poolSize: 10,               // Mongoose 5 uses poolSize, not maxPoolSize
     })
     .then(() => {
-      console.log("MongoDB connected");
+      console.log("MongoDB Atlas connected");
       return mongoose.connection;
     })
     .catch((err) => {
