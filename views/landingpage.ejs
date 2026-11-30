@@ -42,12 +42,15 @@
       <a class="link-item" href="#pricing">Pricing</a>
       <a class="link-item" href="#booking">Booking</a>
       <a class="link-item" href="#location">Location</a>
-      <a class="link-item" href="/aboutus" target="_blank" rel="noopener">About us</a>
+      <a class="link-item" href="/aboutpublic" target="_blank" rel="noopener">About us</a>
 
+      <%# FIX: dati naka-hardcode ang /login. Ngayon, kapag naka-login,
+          diretso sa dashboard (admin/owner/tattooartist -> /dashboard,
+          client -> /clientdashboard) ayon sa accountUrl galing server.js %>
       <% if (isLoggedIn) { %>
-        <a class="btn btn-primary" href="<%= accountUrl %>">My dashboard</a>
+        <a class="btn" href="<%= accountUrl %>">Dashboard</a>
       <% } else { %>
-        <a class="btn btn-primary" href="/login">Log in</a>
+        <a class="btn" href="/login">Log in</a>
       <% } %>
     </nav>
   </header>
@@ -221,7 +224,7 @@
       <div>
         <p class="foot-head">Account</p>
         <% if (isLoggedIn) { %>
-          <a href="<%= accountUrl %>">My dashboard</a>
+          <a href="<%= accountUrl %>">Login</a>
           <a href="/logout">Log out</a>
         <% } else { %>
           <a href="/login">Log in</a>
@@ -236,6 +239,6 @@
     </div>
     <p class="foot-copy">© <%= new Date().getFullYear() %> Totats Skin Art Tattoo. All rights reserved.</p>
   </footer>
-
+  <script src="/js/landingpage.js"></script>
 </body>
 </html>

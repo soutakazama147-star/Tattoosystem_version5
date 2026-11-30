@@ -215,6 +215,14 @@ const isAdminRole = (role) => ADMIN_ROLES.includes(role);
 // /clientdashboard ang owner at tattoo artist pagka-login.
 const homeFor = (role) => (STAFF_ROLES.includes(role) ? "/dashboard" : "/clientdashboard");
 
+// FIX: huwag i-cache ang landing / login / register. Kapag na-cache ng
+// browser ang landing page (galing sa Back button), "Log in" pa rin ang
+// lalabas kahit naka-login na. Sa no-store, laging bago ang lalabas.
+function noStore(req, res, next) {
+    res.set("Cache-Control", "no-store");
+    next();
+}
+
 // Maraming role ang pwede (page = redirect, /api = JSON error)
 function requireRoles(allowed) {
     return (req, res, next) => {
@@ -280,6 +288,12 @@ const Booking =
 const bookingUploadDir = path.join(__dirname, "Storage", "uploads");
 
 fs.mkdirSync(bookingUploadDir, { recursive: true });
+
+// FIX: dito sine-save ang reference photos (Storage/uploads), pero "public"
+// lang ang naka-serve kaya 404 ang /uploads/xxx.jpg at blangko ang image sa
+// clientappointment. Ito ang nagse-serve ng mga larawan. Naka-serve pa rin
+// ang lumang public/uploads (nauuna ito sa itaas), kaya gumagana ang dalawa.
+app.use("/uploads", express.static(bookingUploadDir));
 
 const bookingUpload = multer({
     storage: multer.diskStorage({
@@ -860,9 +874,10 @@ bookingRouter.post(
 // - Login button: kapag naka-login na, diretso sa dashboard ayon sa role
 //   (admin/owner/tattooartist -> /dashboard, client -> /clientdashboard).
 //   Kapag hindi pa, sa /login muna.
+// - noStore: para hindi ma-cache ang pahina at laging tama ang button.
 // ======================================================
 
-app.get("/", (req, res) => {
+app.get("/", noStore, (req, res) => {
     const role = req.cookies.role;
     const loggedIn = Boolean(req.cookies.userId && role);
 
@@ -873,7 +888,7 @@ app.get("/", (req, res) => {
     });
 });
 
-app.get("/login", (req, res) => {
+app.get("/login", noStore, (req, res) => {
     const userId = req.cookies.userId;
     const role = req.cookies.role;
 
@@ -884,7 +899,7 @@ app.get("/login", (req, res) => {
     res.render("login");
 });
 
-app.get("/register", (req, res) => {
+app.get("/register", noStore, (req, res) => {
     res.render("register");
 });
 
@@ -1162,7 +1177,7 @@ app.get('/clientappointment', requireRoles(ADMIN_ROLES), (req, res) => {
     res.render('clientappointment');
 });
 
-app.get("/logout", (req, res) => {
+app.get("/logout", noStore, (req, res) => {
     res.clearCookie("userId");
     res.clearCookie("username");
     res.clearCookie("role");
