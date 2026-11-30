@@ -45,11 +45,8 @@
       <a class="link-item" href="#location"><span class="txt">Location</span></a>
       <a class="link-item" href="/aboutpublic" target="_blank" rel="noopener"><span class="txt">About us</span></a>
 
-      <% if (isLoggedIn) { %>
-        <a class="btn btn-primary" href="<%= accountUrl %>"><span class="txt">Log in</span></a>
-      <% } else { %>
-        <a class="btn btn-primary" href="/login"><span class="txt">Log in</span></a>
-      <% } %>
+      <!-- FIXED: laging /login ang punta, hindi na dashboard -->
+      <a class="btn btn-primary" href="/login"><span class="txt">Log in</span></a>
     </nav>
 
     <!-- Hamburger: MOBILE / TABLET LANG (<= 860px). Nakatago sa laptop/desktop -->
@@ -230,8 +227,8 @@
       </div>
       <div>
         <p class="foot-head">Account</p>
+        <!-- FIXED: tinanggal ang extra "logout" link na papunta sa dashboard -->
         <% if (isLoggedIn) { %>
-          <a href="<%= accountUrl %>">logout</a>
           <a href="/logout">Log out</a>
         <% } else { %>
           <a href="/login">Log in</a>
