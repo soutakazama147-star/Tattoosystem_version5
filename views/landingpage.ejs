@@ -6,6 +6,7 @@
   <title>Totats Skin Art Tattoo | Tattoo Shop in San Jose del Monte, Bulacan</title>
   <meta name="description" content="Affordable quality tattoo in Sarmiento Townville, City of San Jose del Monte, Bulacan. Japanese, tribal, mechanical, anime and blackwork. Free aftercare ointment. Book online." />
   <link rel="stylesheet" href="/css/landingpage.css" />
+  <link rel="stylesheet" href="/css/landingpage-menu.css" />
 
   <script type="application/ld+json">
   {
@@ -37,22 +38,29 @@
       <span class="brand">Totats <span>Skin Art Tattoo</span></span>
     </a>
 
-    <nav class="top-links" aria-label="Main">
-      <a class="link-item" href="#styles">Styles</a>
-      <a class="link-item" href="#pricing">Pricing</a>
-      <a class="link-item" href="#booking">Booking</a>
-      <a class="link-item" href="#location">Location</a>
-      <a class="link-item" href="/aboutpublic" target="_blank" rel="noopener">About us</a>
+    <nav class="top-links" id="topLinks" aria-label="Main">
+      <a class="link-item" href="#styles"><span class="txt">Styles</span></a>
+      <a class="link-item" href="#pricing"><span class="txt">Pricing</span></a>
+      <a class="link-item" href="#booking"><span class="txt">Booking</span></a>
+      <a class="link-item" href="#location"><span class="txt">Location</span></a>
+      <a class="link-item" href="/aboutpublic" target="_blank" rel="noopener"><span class="txt">About us</span></a>
 
-      <%# FIX: dati naka-hardcode ang /login. Ngayon, kapag naka-login,
-          diretso sa dashboard (admin/owner/tattooartist -> /dashboard,
-          client -> /clientdashboard) ayon sa accountUrl galing server.js %>
+      <%# Kapag naka-login, diretso sa dashboard (admin/owner/tattooartist
+          -> /dashboard, client -> /clientdashboard) ayon sa accountUrl %>
       <% if (isLoggedIn) { %>
-        <a class="btn" href="<%= accountUrl %>">Dashboard</a>
+        <a class="btn" href="<%= accountUrl %>"><span class="txt">Dashboard</span></a>
       <% } else { %>
-        <a class="btn" href="/login">Log in</a>
+        <a class="btn" href="/login"><span class="txt">Log in</span></a>
       <% } %>
     </nav>
+
+    <!-- Hamburger: MOBILE LANG (<= 768px). Nakatago sa laptop/desktop -->
+    <button type="button" class="hamburger" id="menuToggle" hidden
+            aria-label="Open menu" aria-expanded="false" aria-controls="topLinks">
+      <span class="bar"></span>
+      <span class="bar"></span>
+      <span class="bar"></span>
+    </button>
   </header>
 
   <main>
@@ -240,5 +248,115 @@
     <p class="foot-copy">© <%= new Date().getFullYear() %> Totats Skin Art Tattoo. All rights reserved.</p>
   </footer>
   <script src="/js/landingpage.js"></script>
+  <script>
+    // public/js/landingpage.js
+// Hamburger menu ng landing page - MOBILE LANG (max-width: 768px).
+// Sa laptop / desktop, hindi ito lumalabas at walang binabago sa navbar.
+
+document.addEventListener('DOMContentLoaded', function () {
+
+var header = document.querySelector('.topbar');
+var toggle = document.getElementById('menuToggle');
+var menu = document.getElementById('topLinks');
+
+if (!header || !toggle || !menu) {
+    return;
+}
+
+var mobile = window.matchMedia('(max-width: 768px)');
+
+// Ilagay ang dropdown eksakto sa ilalim ng navbar (kahit sticky o hindi)
+function placeMenu() {
+    var bottom = Math.max(header.getBoundingClientRect().bottom, 0);
+    menu.style.setProperty('--menu-top', bottom + 'px');
+}
+
+function openMenu() {
+    placeMenu();
+    menu.classList.add('open');
+    toggle.classList.add('active');
+    toggle.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-label', 'Close menu');
+}
+
+function closeMenu() {
+    menu.classList.remove('open');
+    toggle.classList.remove('active');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Open menu');
+}
+
+// Mobile = ipakita ang hamburger at gawing dropdown ang mga link.
+// Laptop / desktop = itago ang hamburger, normal na navbar.
+function syncLayout() {
+    var isMobile = mobile.matches;
+
+    toggle.hidden = !isMobile;
+
+    if (isMobile) {
+        header.classList.add('menu-ready');
+    } else {
+        header.classList.remove('menu-ready');
+        closeMenu();
+    }
+}
+
+toggle.addEventListener('click', function (event) {
+    event.stopPropagation();
+
+    if (menu.classList.contains('open')) {
+        closeMenu();
+    } else {
+        openMenu();
+    }
+});
+
+// pumili ng link -> magsara
+menu.addEventListener('click', function (event) {
+    if (event.target.closest('a')) {
+        closeMenu();
+    }
+});
+
+// pindot sa labas -> magsara
+document.addEventListener('click', function (event) {
+    if (!menu.classList.contains('open')) {
+        return;
+    }
+
+    if (!menu.contains(event.target) && !toggle.contains(event.target)) {
+        closeMenu();
+    }
+});
+
+document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+        closeMenu();
+    }
+});
+
+// sumabay ang dropdown sa navbar habang nag-i-scroll / nag-ro-rotate
+window.addEventListener('scroll', function () {
+    if (menu.classList.contains('open')) {
+        placeMenu();
+    }
+}, { passive: true });
+
+window.addEventListener('resize', function () {
+    if (menu.classList.contains('open')) {
+        placeMenu();
+    }
+});
+
+if (mobile.addEventListener) {
+    mobile.addEventListener('change', syncLayout);
+} else if (mobile.addListener) {
+    mobile.addListener(syncLayout);
+}
+
+syncLayout();
+});
+
+  </script>
 </body>
 </html>

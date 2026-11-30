@@ -373,6 +373,130 @@ img{height:auto}
   .map-wrap iframe{height:300px}
 }
 
+/* landingpage-menu.css
+   Hamburger menu ng landing page - MOBILE LANG (max-width: 768px).
+   Sa laptop / desktop, walang binabago: hindi lumalabas ang hamburger at
+   nasa navbar pa rin ang mga link.
+
+   Ang mobile rules ay gumagana lang kapag may class na "menu-ready" ang
+   .topbar - idinadagdag ito ng landingpage.js kapag mobile ang screen.
+
+   Gusto mong isama sa landingpage.css? I-paste ito sa dulo nito at
+   tanggalin ang <link> sa landingpage.ejs. */
+
+/* ---------- Hamburger button (nakatago bilang default) ---------- */
+.hamburger,
+.hamburger[hidden] {
+    display: none !important;
+}
+
+.hamburger {
+    position: relative;
+    z-index: 1001;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;             /* kanang sulok ng navbar */
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.hamburger .bar {
+    display: block;
+    width: 24px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform .3s ease, opacity .3s ease;
+}
+
+/* nagiging X kapag bukas */
+.hamburger.active .bar:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.hamburger.active .bar:nth-child(2) { opacity: 0; }
+.hamburger.active .bar:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+
+.hamburger:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+/* ---------- MOBILE LANG ---------- */
+@media (max-width: 768px) {
+
+    .topbar.menu-ready .hamburger:not([hidden]) {
+        display: inline-flex !important;
+    }
+
+    /* Ang mga link ay nagiging dropdown sa ilalim ng navbar, kanang sulok.
+       Palitan ang --menu-bg para tumugma sa kulay ng navbar mo. */
+    .topbar.menu-ready .top-links {
+        position: fixed;
+        top: var(--menu-top, 64px);   /* sine-set ng landingpage.js */
+        right: 12px;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        min-width: 210px;
+        padding: 12px;
+        border-radius: 0 0 12px 12px;
+        background: var(--menu-bg, #111);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, .35);
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .topbar.menu-ready .top-links.open {
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .topbar.menu-ready .top-links .link-item,
+    .topbar.menu-ready .top-links .btn {
+        display: block;
+        padding: 10px 14px;
+        text-align: center;
+    }
+
+    /* Ang LETRA lang ang nagbi-blur at dahan-dahang lumilinaw.
+       Walang blur ang background (nasa .txt lang ang filter). */
+    .topbar.menu-ready .top-links .txt {
+        display: inline-block;
+        opacity: 0;
+        filter: blur(8px);
+        transition: opacity .9s ease, filter .9s ease;
+    }
+
+    .topbar.menu-ready .top-links.open .txt {
+        opacity: 1;
+        filter: blur(0);
+    }
+
+    /* isa-isang lumilinaw */
+    .topbar.menu-ready .top-links.open > :nth-child(1) .txt { transition-delay: .05s; }
+    .topbar.menu-ready .top-links.open > :nth-child(2) .txt { transition-delay: .12s; }
+    .topbar.menu-ready .top-links.open > :nth-child(3) .txt { transition-delay: .19s; }
+    .topbar.menu-ready .top-links.open > :nth-child(4) .txt { transition-delay: .26s; }
+    .topbar.menu-ready .top-links.open > :nth-child(5) .txt { transition-delay: .33s; }
+    .topbar.menu-ready .top-links.open > :nth-child(6) .txt { transition-delay: .40s; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hamburger .bar,
+    .topbar.menu-ready .top-links .txt {
+        transition: none;
+    }
+}
+
 /* Maliit na phone */
 @media (max-width:520px){
   .brand{font-size:1rem}
