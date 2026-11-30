@@ -373,128 +373,155 @@ img{height:auto}
   .map-wrap iframe{height:300px}
 }
 
-/* landingpage-menu.css
-   Hamburger menu ng landing page - MOBILE LANG (max-width: 768px).
-   Sa laptop / desktop, walang binabago: hindi lumalabas ang hamburger at
-   nasa navbar pa rin ang mga link.
-
-   Ang mobile rules ay gumagana lang kapag may class na "menu-ready" ang
-   .topbar - idinadagdag ito ng landingpage.js kapag mobile ang screen.
-
-   Gusto mong isama sa landingpage.css? I-paste ito sa dulo nito at
-   tanggalin ang <link> sa landingpage.ejs. */
-
-/* ---------- Hamburger button (nakatago bilang default) ---------- */
+/* ===== HAMBURGER MENU (mobile only, max-width: 768px) ===== */
+/* Nakatago bilang default */
 .hamburger,
-.hamburger[hidden] {
-    display: none !important;
+.hamburger[hidden]{
+  display:none !important;
 }
 
-.hamburger {
-    position: relative;
-    z-index: 1001;
-    width: 44px;
-    height: 44px;
-    margin-left: auto;             /* kanang sulok ng navbar */
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    cursor: pointer;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    -webkit-tap-highlight-color: transparent;
+.hamburger{
+  position:relative;
+  z-index:1001;
+  flex-shrink:0;
+  align-self:center;
+  width:44px;
+  height:44px;
+  margin:0 -8px 0 auto;        /* ang bars ay kapantay ng kanang gilid ng navbar */
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:#fff;
+  cursor:pointer;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  transition:background .2s ease, color .2s ease;
+  -webkit-tap-highlight-color:transparent;
 }
 
-.hamburger .bar {
-    display: block;
-    width: 24px;
-    height: 2px;
-    border-radius: 2px;
-    background: currentColor;
-    transition: transform .3s ease, opacity .3s ease;
+.hamburger .bar{
+  display:block;
+  width:22px;
+  height:2px;
+  border-radius:2px;
+  background:currentColor;
+  transform-origin:center;
+  transition:transform .3s ease, opacity .3s ease, width .2s ease;
 }
 
-/* nagiging X kapag bukas */
-.hamburger.active .bar:nth-child(1) { transform: translateY(7px) rotate(45deg); }
-.hamburger.active .bar:nth-child(2) { opacity: 0; }
-.hamburger.active .bar:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+/* HOVER: pulang bars + malambot na pulang bilog */
+@media (hover:hover){
+  .hamburger:hover{
+    color:var(--red);
+    background:rgba(232,52,63,.14);
+  }
+  .hamburger:hover .bar:nth-child(2){width:16px}
+}
+.hamburger:active{background:rgba(232,52,63,.22)}
 
-.hamburger:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
-    border-radius: 6px;
+/* bukas = X, pula pa rin */
+.hamburger.active{color:var(--red)}
+.hamburger.active .bar:nth-child(1){transform:translateY(7px) rotate(45deg)}
+.hamburger.active .bar:nth-child(2){opacity:0}
+.hamburger.active .bar:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+
+.hamburger:focus-visible{
+  outline:2px solid var(--red);
+  outline-offset:2px;
 }
 
-/* ---------- MOBILE LANG ---------- */
-@media (max-width: 768px) {
+@media (max-width:768px){
 
-    .topbar.menu-ready .hamburger:not([hidden]) {
-        display: inline-flex !important;
-    }
+  .topbar.menu-ready .hamburger:not([hidden]){
+    display:inline-flex !important;
+  }
 
-    /* Ang mga link ay nagiging dropdown sa ilalim ng navbar, kanang sulok.
-       Palitan ang --menu-bg para tumugma sa kulay ng navbar mo. */
-    .topbar.menu-ready .top-links {
-        position: fixed;
-        top: var(--menu-top, 64px);   /* sine-set ng landingpage.js */
-        right: 12px;
-        z-index: 1000;
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 4px;
-        min-width: 210px;
-        padding: 12px;
-        border-radius: 0 0 12px 12px;
-        background: var(--menu-bg, #111);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, .35);
-        visibility: hidden;
-        pointer-events: none;
-    }
+  /* dark panel sa ilalim ng navbar, may pulang gilid sa kaliwa */
+  .topbar.menu-ready .top-links{
+    position:fixed;
+    top:var(--menu-top, 64px);   /* sine-set ng landingpage.js */
+    right:0;
+    z-index:1000;
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:10px;
+    width:min(100%, 340px);
+    padding:16px 14px 18px;
+    border-left:3px solid var(--red);
+    border-radius:0 0 0 14px;
+    background:linear-gradient(180deg,#141417,#0b0b0d);
+    box-shadow:0 16px 36px rgba(0,0,0,.55);
+    visibility:hidden;
+    pointer-events:none;
+  }
 
-    .topbar.menu-ready .top-links.open {
-        visibility: visible;
-        pointer-events: auto;
-    }
+  .topbar.menu-ready .top-links.open{
+    visibility:visible;
+    pointer-events:auto;
+  }
 
-    .topbar.menu-ready .top-links .link-item,
-    .topbar.menu-ready .top-links .btn {
-        display: block;
-        padding: 10px 14px;
-        text-align: center;
-    }
+  /* bawat link = kahon, text nasa kanan, bold */
+  .topbar.menu-ready .top-links .link-item,
+  .topbar.menu-ready .top-links .btn,
+  .topbar.menu-ready .top-links .btn-primary,
+  .topbar.menu-ready .top-links .btn-ghost{
+    display:block;
+    padding:14px 18px;
+    text-align:right;
+    background:#1b1b1f;
+    border:1px solid #2a2a30;
+    border-radius:10px;
+    box-shadow:none;
+    color:#fff;
+    font-size:1rem;
+    font-weight:700;
+    transition:background .2s, border-color .2s, color .2s;
+  }
 
-    /* Ang LETRA lang ang nagbi-blur at dahan-dahang lumilinaw.
-       Walang blur ang background (nasa .txt lang ang filter). */
-    .topbar.menu-ready .top-links .txt {
-        display: inline-block;
-        opacity: 0;
-        filter: blur(8px);
-        transition: opacity .9s ease, filter .9s ease;
-    }
+  /* hover / active / current page = pula */
+  .topbar.menu-ready .top-links .link-item:hover,
+  .topbar.menu-ready .top-links .btn:hover,
+  .topbar.menu-ready .top-links .btn-primary:hover,
+  .topbar.menu-ready .top-links .btn-ghost:hover,
+  .topbar.menu-ready .top-links .link-item:active,
+  .topbar.menu-ready .top-links .link-item.active,
+  .topbar.menu-ready .top-links [aria-current="page"]{
+    background:rgba(232,52,63,.16);
+    border-color:var(--red);
+    color:var(--red);
+  }
 
-    .topbar.menu-ready .top-links.open .txt {
-        opacity: 1;
-        filter: blur(0);
-    }
+  /* ang letra lang ang nagbi-blur at lumilinaw */
+  .topbar.menu-ready .top-links .txt{
+    display:inline-block;
+    opacity:0;
+    filter:blur(8px);
+    transition:opacity .9s ease, filter .9s ease;
+  }
 
-    /* isa-isang lumilinaw */
-    .topbar.menu-ready .top-links.open > :nth-child(1) .txt { transition-delay: .05s; }
-    .topbar.menu-ready .top-links.open > :nth-child(2) .txt { transition-delay: .12s; }
-    .topbar.menu-ready .top-links.open > :nth-child(3) .txt { transition-delay: .19s; }
-    .topbar.menu-ready .top-links.open > :nth-child(4) .txt { transition-delay: .26s; }
-    .topbar.menu-ready .top-links.open > :nth-child(5) .txt { transition-delay: .33s; }
-    .topbar.menu-ready .top-links.open > :nth-child(6) .txt { transition-delay: .40s; }
+  .topbar.menu-ready .top-links.open .txt{
+    opacity:1;
+    filter:blur(0);
+  }
+
+  .topbar.menu-ready .top-links.open > :nth-child(1) .txt{transition-delay:.05s}
+  .topbar.menu-ready .top-links.open > :nth-child(2) .txt{transition-delay:.12s}
+  .topbar.menu-ready .top-links.open > :nth-child(3) .txt{transition-delay:.19s}
+  .topbar.menu-ready .top-links.open > :nth-child(4) .txt{transition-delay:.26s}
+  .topbar.menu-ready .top-links.open > :nth-child(5) .txt{transition-delay:.33s}
+  .topbar.menu-ready .top-links.open > :nth-child(6) .txt{transition-delay:.40s}
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .hamburger .bar,
-    .topbar.menu-ready .top-links .txt {
-        transition: none;
-    }
+@media (prefers-reduced-motion:reduce){
+  .hamburger,
+  .hamburger .bar,
+  .topbar.menu-ready .top-links .txt{
+    transition:none;
+  }
 }
 
 /* Maliit na phone */
