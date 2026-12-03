@@ -203,6 +203,50 @@ document.addEventListener('DOMContentLoaded', function () {
         'design'
     ];
 
+    // Ginagawang tamang web URL ang kahit anong naka-save na path
+    function normalizeImagePath(raw) {
+        var clean = String(raw).trim().replace(/\\/g, '/');
+
+        // base64 o kumpletong URL - gamitin as is
+        if (/^(data:|https?:\/\/)/i.test(clean)) {
+            return clean;
+        }
+
+        // Absolute path sa disk (C:/.../public/uploads/x.jpg) -> kunin ang nasa pagkatapos ng /public/
+        var publicIndex = clean.search(/\/public\//i);
+
+        if (publicIndex !== -1) {
+            clean = clean.slice(publicIndex + '/public/'.length);
+        } else {
+            clean = clean.replace(/^\.?\/?public\//i, '');
+        }
+
+        clean = clean.replace(/^\.\//, '');
+
+        // Drive path na walang "public" (C:/Users/.../x.jpg) -> filename lang
+        if (/^[a-z]:\//i.test(clean) || /^\/(home|Users|var)\//.test(clean)) {
+            clean = clean.split('/').pop();
+        }
+
+        // filename lang - nasa /uploads/ ang default na folder
+        if (clean.indexOf('/') === -1) {
+            clean = 'uploads/' + clean;
+        }
+
+        if (clean.charAt(0) !== '/') {
+            clean = '/' + clean;
+        }
+
+        // Iwas double-encode: i-decode muna, tapos i-encode (spaces, atbp.)
+        try {
+            clean = encodeURI(decodeURI(clean));
+        } catch (e) {
+            // iwan as is
+        }
+
+        return clean;
+    }
+
     function imageUrl(appointment) {
         var raw = '';
 
@@ -228,24 +272,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return '';
         }
 
-        // base64 o kumpletong URL - gamitin as is
-        if (/^(data:|https?:\/\/)/i.test(raw)) {
-            return raw;
-        }
-
-        // Windows path -> forward slashes, tapos alisin ang "public/"
-        var clean = raw.replace(/\\/g, '/').replace(/^\.?\/?public\//i, '');
-
-        if (clean.charAt(0) === '/') {
-            return clean;
-        }
-
-        // filename lang - nasa /uploads/ ang default na folder
-        if (clean.indexOf('/') === -1) {
-            return '/uploads/' + clean;
-        }
-
-        return '/' + clean;
+        return normalizeImagePath(raw);
     }
 
     function request(url, options) {
@@ -639,7 +666,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 if (data.success) {
-                    imagePreview.src = data.appointment.reference;
+                    var updatedSrc = imageUrl(data.appointment || {});
+
+                    if (updatedSrc) {
+                        setPreviewSrc(updatedSrc);
+                    }
+
                     showMessage('Photo Updated', 'The reference photo has been saved.', true);
                     load();
                 } else {
@@ -828,12 +860,44 @@ document.addEventListener('DOMContentLoaded', function () {
         imagePreview.insertAdjacentElement('afterend', bar);
     }
 
+    // Nilalagay ang src sa modal preview, may fallback kapag hindi nag-load
+    function setPreviewSrc(src) {
+        if (!imagePreview) {
+            return;
+        }
+
+        var fallbackTried = false;
+
+        imagePreview.style.display = '';
+
+        imagePreview.onerror = function () {
+            var name = String(src).split('?')[0].split('/').pop();
+
+            // Subukan ang /uploads/<filename> nang isang beses
+            if (!fallbackTried && name && !/^data:/i.test(src)) {
+                fallbackTried = true;
+                imagePreview.src = '/uploads/' + name;
+                return;
+            }
+
+            setImageStatus('Image file not found on the server.', true);
+        };
+
+        imagePreview.onload = function () {
+            setImageStatus('', false);
+
+            var download = document.getElementById('imageDownloadLink');
+
+            if (download) {
+                download.href = imagePreview.src;
+            }
+        };
+
+        imagePreview.src = src;
+    }
+
     function openImage(src, id) {
         currentImageId = id || null;
-
-        if (imagePreview) {
-            imagePreview.src = src;
-        }
 
         if (imageModal) {
             ensureImageActions();
@@ -845,6 +909,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             setImageStatus('', false);
+            setPreviewSrc(src);
             imageModal.style.display = 'flex';
         } else {
             window.open(src, '_blank');
@@ -996,7 +1061,10 @@ document.addEventListener('DOMContentLoaded', function () {
             imageModal.style.display = 'none';
         }
         if (imagePreview) {
-            imagePreview.src = '';
+            // Alisin muna ang handlers para hindi mag-trigger ng error sa pag-clear
+            imagePreview.onerror = null;
+            imagePreview.onload = null;
+            imagePreview.removeAttribute('src');
         }
     };
 
