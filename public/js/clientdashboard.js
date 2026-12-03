@@ -456,7 +456,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ==================================================
-    // PAYMENT - Cash o GCash, at ang natitirang balanse
+    // PAYMENT
+    // Cash  : may input ng pera at may natitirang balanse.
+    // GCash : walang input, buo agad ang bayad (via QR), kaya P0.00 ang balanse.
     // ==================================================
 
     function refreshBalance(total) {
@@ -465,6 +467,14 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         var due = Number(total === undefined ? (amountInput ? amountInput.value : 0) : total) || 0;
+        var method = paymentMethodSelect ? paymentMethodSelect.value : '';
+        var isGcash = method === 'GCash';
+
+        // GCash: walang input, buo agad ang bayad
+        if (isGcash && paymentAmountInput) {
+            paymentAmountInput.value = due > 0 ? due.toFixed(2) : '';
+        }
+
         var paid = Number(paymentAmountInput ? paymentAmountInput.value : 0) || 0;
 
         if (paymentAmountInput) {
@@ -478,20 +488,20 @@ document.addEventListener('DOMContentLoaded', function () {
             balanceDisplay.textContent = formatPeso(balance);
         }
 
-        var method = paymentMethodSelect && paymentMethodSelect.value
-            ? ' via ' + paymentMethodSelect.value
-            : '';
+        var methodLabel = method ? ' via ' + method : '';
 
         if (paymentNote) {
             if (paid <= 0) {
-                paymentNote.textContent = 'Enter your payment to see the remaining balance.';
+                paymentNote.textContent = method === 'Cash'
+                    ? 'Enter your payment to see the remaining balance.'
+                    : 'Choose a payment method.';
             } else if (paid > due) {
                 paymentNote.textContent = 'Payment is more than the total amount of ' +
                     formatPeso(due) + '.';
             } else if (balance === 0) {
-                paymentNote.textContent = 'Fully paid' + method + '.';
+                paymentNote.textContent = 'Fully paid' + methodLabel + '.';
             } else {
-                paymentNote.textContent = formatPeso(paid) + ' paid' + method +
+                paymentNote.textContent = formatPeso(paid) + ' paid' + methodLabel +
                     ' out of ' + formatPeso(due) + '.';
             }
         }
@@ -577,7 +587,8 @@ document.addEventListener('DOMContentLoaded', function () {
         setGcashText('gcashAmount', due > 0 ? formatPeso(due) : '-');
     }
 
-    // Cash lang ang may input ng amount. Sa GCash, itinatago ang input.
+    // Cash lang ang may input ng amount. Sa GCash, itinatago ang input
+    // at awtomatikong buo ang bayad.
     function refreshPaymentAccess() {
         if (!paymentAmountInput) {
             return;
@@ -597,13 +608,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
         paymentAmountInput.disabled = !isCash;
 
-        if (!isCash) {
+        if (isCash) {
+            paymentAmountInput.placeholder = 'Enter amount';
+        } else {
             paymentAmountInput.value = '';
             paymentAmountInput.placeholder = 'Choose Cash first';
-            refreshBalance();
-        } else {
-            paymentAmountInput.placeholder = 'Enter amount';
         }
+
+        // Dito na ine-set ang buong bayad kapag GCash
+        refreshBalance();
     }
 
     // Kung walang QR image, number na lang ang makikita
@@ -995,42 +1008,47 @@ document.addEventListener('DOMContentLoaded', function () {
                 ).amount;
             }
 
+            var method = a.paymentMethod ||
+                (a.payment && a.payment !== 'Unpaid' && a.payment !== 'Paid'
+                    ? a.payment
+                    : '');
+
             var paid = Number(a.paymentAmount || 0);
 
             if (!paid && a.payment === 'Paid') {
                 paid = amount;
             }
 
-            var balance = a.balance === undefined || a.balance === null ||
-                (Number(a.balance) === 0 && amount > paid)
-                ? Math.max(amount - paid, 0)
-                : Number(a.balance);
+            // GCash: laging buo ang bayad (walang input ng pera)
+            if (method === 'GCash' && amount > 0) {
+                paid = amount;
+            }
 
-            var method = a.paymentMethod ||
-                (a.payment && a.payment !== 'Unpaid' && a.payment !== 'Paid'
-                    ? a.payment
-                    : '');
+            var balance = method === 'GCash'
+                ? 0
+                : (a.balance === undefined || a.balance === null ||
+                    (Number(a.balance) === 0 && amount > paid)
+                    ? Math.max(amount - paid, 0)
+                    : Number(a.balance));
 
             var payment = paid > 0
                 ? formatPeso(paid) + (method ? ' (' + method + ')' : ' (Paid)')
                 : (method || 'Unpaid');
 
-            // Kung may natitirang balanse, may input para makabayad ulit.
-            var canPay = balance > 0 && status !== 'Cancelled';
+            // Cash lang ang may natitirang balanse na puwedeng bayaran.
+            // Ang GCash ay laging buo ang bayad, kaya walang input.
+            var canPay = balance > 0 && status !== 'Cancelled' && method !== 'GCash';
 
             var payCell = canPay
                 ? '<div class="pay-box">' +
-                    '<select class="pay-method" data-id="' + escapeHtml(a._id) + '">' +
-                        '<option value="Cash">Cash</option>' +
-                        '<option value="GCash">GCash</option>' +
-                    '</select>' +
+                    '<span class="pay-method-label">Cash</span>' +
                     '<input type="number" class="pay-amount" data-id="' + escapeHtml(a._id) + '" ' +
                         'min="0.01" step="0.01" max="' + balance + '" ' +
                         'placeholder="' + balance.toFixed(2) + '">' +
                     '<button type="button" class="pay-btn" data-id="' + escapeHtml(a._id) + '">Pay</button>' +
                   '</div>'
                 : '<span class="pay-done">' +
-                    (Number(a.amount || amount) > 0 ? 'Fully paid' : '-') +
+                    (balance <= 0 && amount > 0 ? 'Fully paid' : '-') +
                   '</span>';
 
             return '<tr>' +
@@ -1052,7 +1070,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ==================================================
-    // PAY BALANCE - bayad sa natitirang balanse
+    // PAY BALANCE - bayad sa natitirang balanse (Cash lang)
     // ==================================================
 
     function injectPayStyles() {
@@ -1068,6 +1086,7 @@ document.addEventListener('DOMContentLoaded', function () {
             '.pay-box select,.pay-box input{padding:4px;font-size:12px;border:1px solid #ccc;' +
             'border-radius:4px}' +
             '.pay-box input{width:80px}' +
+            '.pay-method-label{font-size:12px;font-weight:600}' +
             '.pay-btn{padding:4px 10px;font-size:12px;border:none;border-radius:4px;' +
             'background:#c0392b;color:#fff;cursor:pointer}' +
             '.pay-btn:disabled{opacity:.6;cursor:not-allowed}' +
@@ -1094,10 +1113,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 '.pay-amount[data-id="' + id + '"]'
             );
 
-            var methodField = tableBody.querySelector(
-                '.pay-method[data-id="' + id + '"]'
-            );
-
             var value = Number(amountField ? amountField.value : 0) || 0;
             var maximum = Number(amountField ? amountField.max : 0) || 0;
 
@@ -1119,7 +1134,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     amount: value,
-                    paymentMethod: methodField ? methodField.value : 'Cash'
+                    paymentMethod: 'Cash'
                 })
             })
                 .then(function (data) {
@@ -1229,6 +1244,12 @@ document.addEventListener('DOMContentLoaded', function () {
             // Hindi kasama sa FormData ang naka-disable na select / input
             if (sizeSelect && sizeSelect.disabled) {
                 payload.set('tattooSize', sizeSelect.value);
+            }
+
+            // GCash: disabled ang payment input kaya hindi kasama sa FormData.
+            // Buo ang bayad, kaya ang kabuuang halaga ang ipapadala.
+            if (paymentMethodSelect && paymentMethodSelect.value === 'GCash') {
+                payload.set('paymentAmount', due.toFixed(2));
             }
 
             fetch('/api/appointments', {
