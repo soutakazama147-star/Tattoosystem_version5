@@ -871,9 +871,10 @@ bookingRouter.post(
 // LANDING PAGE + LOGIN + REGISTER  (FIX)
 // Nasa itaas ito ng app.use("/", pageRoutes) para hindi maunahan.
 // - "/"  : landing page muna ang unang lalabas pagbukas ng website
-// - Login button: kapag naka-login na, diretso sa dashboard ayon sa role
-//   (admin/owner/tattooartist -> /dashboard, client -> /clientdashboard).
-//   Kapag hindi pa, sa /login muna.
+// - Login button (landing page): LAGING sa /login ang punta. Hindi
+//   na ito dumidiretso sa dashboard / clientdashboard kahit naka-login.
+//   Doon pa lang mag-lo-login, tapos ang POST /login ang magdedesisyon
+//   kung saan siya pupunta ayon sa role.
 // - noStore: para hindi ma-cache ang pahina at laging tama ang button.
 // ======================================================
 
@@ -888,14 +889,9 @@ app.get("/", noStore, (req, res) => {
     });
 });
 
+// FIX: dati may redirect dito papunta sa dashboard kapag may cookie na.
+// Tinanggal na - laging ipapakita ang login page.
 app.get("/login", noStore, (req, res) => {
-    const userId = req.cookies.userId;
-    const role = req.cookies.role;
-
-    if (userId && role) {
-        return res.redirect(homeFor(role));
-    }
-
     res.render("login");
 });
 
