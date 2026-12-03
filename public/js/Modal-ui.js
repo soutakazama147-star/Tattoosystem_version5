@@ -1,1365 +1,944 @@
-// public/js/clientdashboard.js
-// Requires: public/js/pay-modal.js (load BEFORE this file) and public/css/pay-modal.css
+// public/js/modal-ui.js
+// Connects the new booking modal (reference image, style cards, calendar, time chips, summary)
+// to the real form fields that clientdashboard.js already uses:
+//   #tattooType, #date, #time, #tattooSize, #placement, #placementSide, #artist
+// Load it AFTER clientdashboard.js.
+//
+// Needs in the HTML: <input type="file" id="reference"> placed BEFORE #styleGrid,
+// and <small id="imageHint"></small> under it.
+// The uploaded file name picks the Tattoo Placement (fullsleeve.jpg -> Full Sleeve).
+// The placement also limits the Side (fullback.jpg -> Center, fullsleeve.jpg -> Left/Right)
+// and picks the Size (fullback.jpg -> Large, fullsleeve.jpg -> Medium).
+//
+// "Choose Design" from the gallery (photos.js) opens /clientdashboard?design=...&image=...
+// That design counts as the reference image, so any file name is accepted.
+//
+// SAVING: this file saves the booking by itself (see saveBooking below). No receipt popup.
+// Route: POST /api/appointments (server.js)
 
 document.addEventListener('DOMContentLoaded', function () {
 
-    var REFRESH_MS = 15000;
-
-    var ARTISTS = ['Totats'];
-
-    // Presyo ayon sa laki ng tattoo
-    var SIZE_PRICES = {
-        Small: 1000,
-        Medium: 1500,
-        Large: 10000
-    };
-
-    // Sukat (inches) na ipinapakita sa tabi ng size
-    var SIZE_DIMENSIONS = {
-        Small: '1 x 1 to 1 x 9 in'
-    };
-
-    // Presyo ayon sa uri ng tattoo (mas mananaig kaysa sa size)
-    var TYPE_PRICES = {
-        Minimalist: 700
-    };
-
-    var TYPE_DIMENSIONS = {
-        Minimalist: '1 x 1 to 1 x 9 in'
-    };
-
-    // Pinakamaliit: 1 x 1 hanggang 1 x 9 inches = 700
-    var SMALLEST_PRICE = 700;
-    var SMALLEST_SHORT_SIDE = 1;
-    var SMALLEST_MIN_LONG_SIDE = 2;
-    var SMALLEST_MAX_LONG_SIDE = 9;
-
-    function isSmallestSize(width, height) {
-        var w = Number(width);
-        var h = Number(height);
-
-        if (!w || !h) {
-            return false;
-        }
-
-        var shortSide = Math.min(w, h);
-        var longSide = Math.max(w, h);
-
-        return shortSide === SMALLEST_SHORT_SIDE &&
-            longSide >= SMALLEST_MIN_LONG_SIDE &&
-            longSide <= SMALLEST_MAX_LONG_SIDE;
-    }
-
-    // Custom: bawat square inch
-    var CUSTOM_RATE_PER_SQ_INCH = 150;
-    var CUSTOM_MINIMUM = 1000;
-
-    // Oras ng appointment: 8:00 AM hanggang 5:00 PM (Philippine Time)
     var PH_TIMEZONE = 'Asia/Manila';
-    var OPEN_TIME = '08:00';
-    var CLOSE_TIME = '17:00';
-    var PHONE_LENGTH = 11;
+    var OPEN_MIN = 8 * 60;
+    var CLOSE_MIN = 17 * 60;
+    var STEP = 30;
 
-    var tableBody = document.getElementById('appointmentsBody');
+    // ====== SAVE SETTINGS (tugma sa server.js mo) ======
+    // POST /api/appointments  -> bookingRouter (multer: single("reference"))
+    var SAVE_URL = '/api/appointments';
+    var SAVE_METHOD = 'POST';
+    // 'formdata' = may kasamang image (tama ito, may multer ang server)
+    var SAVE_AS = 'formdata';
+    // ========================================================
+
     var form = document.getElementById('appointmentForm');
-    var artistSelect = document.getElementById('artist');
+    if (!form) { return; }
+
+    var styleGrid = document.getElementById('styleGrid');
+    var calGrid = document.getElementById('calGrid');
+    var calLabel = document.getElementById('calLabel');
+    var calPrev = document.getElementById('calPrev');
+    var calNext = document.getElementById('calNext');
+    var timeGrid = document.getElementById('timeGrid');
+
+    var typeSelect = document.getElementById('tattooType');
     var dateInput = document.getElementById('date');
-    var tattooTypeSelect = document.getElementById('tattooType');
-
+    var timeInput = document.getElementById('time');
+    var artistSelect = document.getElementById('artist');
     var sizeSelect = document.getElementById('tattooSize');
-    var customSizeRow = document.getElementById('customSizeRow');
-    var widthInput = document.getElementById('customWidth');
-    var heightInput = document.getElementById('customHeight');
-    var amountInput = document.getElementById('amount');
-    var amountDisplay = document.getElementById('amountDisplay');
-    var amountNote = document.getElementById('amountNote');
     var placementSelect = document.getElementById('placement');
-    var placementOtherGroup = document.getElementById('placementOtherGroup');
-    var placementOtherInput = document.getElementById('placementOther');
+    var sideSelect = document.getElementById('placementSide');
+    var placementOther = document.getElementById('placementOther');
 
-    var paymentMethodSelect = document.getElementById('paymentMethod');
-    var paymentAmountInput = document.getElementById('paymentAmount');
-    var balanceInput = document.getElementById('balance');
-    var balanceDisplay = document.getElementById('balanceDisplay');
-    var paymentNote = document.getElementById('paymentNote');
+    var imageInput = document.getElementById('reference');
+    var imageHint = document.getElementById('imageHint');
 
-    // Hinahanap ang time at phone fields kahit ano ang id
-    var timeInput =
-        document.getElementById('time') ||
-        (form ? form.querySelector('[name="time"]') : null);
+    var hasImage = false;
+    var designImage = '';   // image URL galing sa "Choose Design"
+    var saving = false;
+    var justSaved = false;
+    var lastSaved = null;
+    var WAIT_FLAG = 'totsShowWaiting';
+    var LOCK_MSG = 'Mag-insert muna ng reference image (hal. fullsleeve.jpg) bago pumili ng style.';
 
-    var phoneInput =
-        document.getElementById('contact') ||
-        document.getElementById('phone') ||
-        (form
-            ? form.querySelector(
-                '[name="contact"], [name="phone"], [name="cellphone"], ' +
-                '[name="mobile"], [name="contactNumber"], input[type="tel"]'
-              )
-            : null);
+    // ---------- helpers ----------
 
-    // Hinahanap ang file input kahit ano ang id
-    var fileInput =
-        document.getElementById('reference') ||
-        (form ? form.querySelector('input[type="file"]') : null);
+    function pad(n) { return String(n).padStart(2, '0'); }
 
-    // ==================================================
-    // HELPERS
-    // ==================================================
-
-    function escapeHtml(value) {
-        return String(value === null || value === undefined ? '' : value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function toInputDate(value) {
-        var parsed = new Date(value);
-
-        if (isNaN(parsed.getTime())) {
-            return '';
-        }
-
-        var month = String(parsed.getMonth() + 1).padStart(2, '0');
-        var day = String(parsed.getDate()).padStart(2, '0');
-
-        return parsed.getFullYear() + '-' + month + '-' + day;
-    }
-
-    function formatDate(value) {
-        var parsed = new Date(value);
-
-        return isNaN(parsed.getTime())
-            ? 'N/A'
-            : parsed.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
-            });
-    }
-
-    function formatPeso(value) {
-        return '\u20B1' + Number(value || 0).toLocaleString('en-PH', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-        });
-    }
-
-    // "13:30" -> "1:30 PM"
-    function formatTimeLabel(value) {
-        if (!value) {
-            return '';
-        }
-
-        var parts = value.split(':');
-        var hour = Number(parts[0]);
-        var suffix = hour >= 12 ? 'PM' : 'AM';
-
-        hour = hour % 12;
-
-        if (hour === 0) {
-            hour = 12;
-        }
-
-        return hour + ':' + parts[1] + ' ' + suffix;
-    }
-
-    function isWithinBusinessHours(time) {
-        return Boolean(time) && time >= OPEN_TIME && time <= CLOSE_TIME;
-    }
-
-    // Kasalukuyang petsa at oras sa Pilipinas, kahit ano ang timezone ng device
-    function getPhilippineNow() {
+    function phNow() {
         var parts = new Intl.DateTimeFormat('en-CA', {
-            timeZone: PH_TIMEZONE,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
+            timeZone: PH_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hour12: false
         }).formatToParts(new Date());
 
-        function get(type) {
-            return parts.find(function (p) { return p.type === type; }).value;
+        function get(t) {
+            return parts.find(function (p) { return p.type === t; }).value;
         }
 
-        var hour = get('hour') === '24' ? '00' : get('hour');
+        var h = get('hour') === '24' ? '00' : get('hour');
 
         return {
+            year: Number(get('year')),
+            month: Number(get('month')) - 1,
             date: get('year') + '-' + get('month') + '-' + get('day'),
-            time: hour + ':' + get('minute')
+            time: h + ':' + get('minute')
         };
     }
 
-    // Halimbawa: "Small (2 x 3 in)" o "Minimalist (1 x 2 in)"
-    function describeSize(size, type) {
-        if (type && Object.prototype.hasOwnProperty.call(TYPE_DIMENSIONS, type)) {
-            return type + ' (' + TYPE_DIMENSIONS[type] + ')';
-        }
-
-        if (size && Object.prototype.hasOwnProperty.call(SIZE_DIMENSIONS, size)) {
-            return size + ' (' + SIZE_DIMENSIONS[size] + ')';
-        }
-
-        return size || '';
+    function label12(value) {
+        var p = value.split(':');
+        var h = Number(p[0]);
+        var s = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        return h + ':' + p[1] + ' ' + s;
     }
 
-    function computeAmount(size, width, height, type) {
-
-        // Minimalist: fixed na 700 (1 x 2 in)
-        if (type && Object.prototype.hasOwnProperty.call(TYPE_PRICES, type)) {
-            return {
-                amount: TYPE_PRICES[type],
-                note: describeSize(size, type) + ' - fixed rate of ' +
-                    formatPeso(TYPE_PRICES[type]) + '.'
-            };
-        }
-
-        if (Object.prototype.hasOwnProperty.call(SIZE_PRICES, size)) {
-            return {
-                amount: SIZE_PRICES[size],
-                note: describeSize(size, '') + ' tattoo - fixed rate.'
-            };
-        }
-
-        if (size === 'Custom') {
-            var w = Number(width);
-            var h = Number(height);
-
-            if (!w || !h || w <= 0 || h <= 0) {
-                return {
-                    amount: 0,
-                    note: 'Enter width and height in inches to compute the amount.'
-                };
-            }
-
-            // 1 x 2 hanggang 1 x 9 = 700
-            if (isSmallestSize(w, h)) {
-                return {
-                    amount: SMALLEST_PRICE,
-                    note: w + ' in x ' + h + ' in - smallest size rate (1 x 2 to 1 x 9 in).'
-                };
-            }
-
-            var squareInches = w * h;
-            var raw = squareInches * CUSTOM_RATE_PER_SQ_INCH;
-            var amount = Math.max(raw, CUSTOM_MINIMUM);
-
-            var note = w + ' in x ' + h + ' in = ' + squareInches.toFixed(2) +
-                ' sq in x ' + formatPeso(CUSTOM_RATE_PER_SQ_INCH) + '/sq in';
-
-            if (amount > raw) {
-                note += ' (minimum ' + formatPeso(CUSTOM_MINIMUM) + ' applied)';
-            }
-
-            return { amount: amount, note: note };
-        }
-
-        return {
-            amount: 0,
-            note: 'Select a tattoo size to compute the amount.'
-        };
-    }
-
-    function request(url, options) {
-        var opts = options || {};
-        opts.credentials = 'same-origin';
-
-        return fetch(url, opts).then(function (response) {
-            if (response.status === 401 || response.status === 403) {
-                window.location.href = '/login';
-                return null;
-            }
-
-            return response.text().then(function (body) {
-                try {
-                    return JSON.parse(body);
-                } catch (e) {
-                    console.error('Non-JSON response from ' + url +
-                        ' (HTTP ' + response.status + '):', body.slice(0, 500));
-
-                    return {
-                        success: false,
-                        message: 'Server error (HTTP ' + response.status + ') on ' + url + '.'
-                    };
-                }
-            });
+    function prettyDate(value) {
+        if (!value) { return '-'; }
+        var p = value.split('-');
+        return new Date(p[0], Number(p[1]) - 1, p[2]).toLocaleDateString('en-US', {
+            year: 'numeric', month: 'long', day: 'numeric'
         });
     }
 
-    // ==================================================
-    // ARTIST OPTIONS + MIN DATE (Philippine date)
-    // ==================================================
-
-    if (artistSelect && !artistSelect.options.length) {
-        artistSelect.innerHTML = ARTISTS.map(function (name) {
-            return '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
-        }).join('');
+    function fire(el) {
+        el.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
-    if (dateInput) {
-        dateInput.min = getPhilippineNow().date;
+    // Minimal styles (low specificity so your Modal.css can override them)
+    var css = document.createElement('style');
+    css.textContent =
+        ':where(.style-grid){display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}' +
+        ':where(.style-card){padding:10px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer;font-size:13px}' +
+        ':where(.style-card.selected){border-color:#c0392b;background:#fdeceb;font-weight:600}' +
+        ':where(.style-card.locked){opacity:.45;cursor:not-allowed}' +
+        ':where(.cal-grid){display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:12px}' +
+        ':where(.cal-head){text-align:center;font-size:11px;color:#777}' +
+        ':where(.cal-day){padding:6px 0;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer}' +
+        ':where(.cal-day.selected){background:#c0392b;color:#fff;border-color:#c0392b}' +
+        ':where(.cal-day:disabled){opacity:.35;cursor:not-allowed}' +
+        ':where(.time-grid){display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}' +
+        ':where(.time-chip){padding:6px 0;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px}' +
+        ':where(.time-chip.selected){background:#c0392b;color:#fff;border-color:#c0392b}' +
+        ':where(.time-chip:disabled){opacity:.35;cursor:not-allowed}' +
+        '.native-proxy{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}';
+    document.head.appendChild(css);
+
+    // The real fields are hidden behind the cards/calendar/chips, so the browser
+    // cannot focus them for its own "required" popup. We validate in JS instead.
+    [typeSelect, dateInput, timeInput].forEach(function (el) {
+        if (el) { el.required = false; }
+    });
+
+    // ---------- REFERENCE IMAGE (required before choosing a style) ----------
+
+    // "Full Sleeve — ₱5,000"  ->  "fullsleeve"
+    function norm(s) {
+        return String(s || '').toLowerCase()
+            .replace(/\s+\u2014.*$/, '')
+            .replace(/[^a-z0-9]/g, '');
     }
 
-    // ==================================================
-    // SIZE OPTIONS - ipakita ang sukat, hal. "Small (2 x 3 in)"
-    // ==================================================
+    function optionLabel(o) {
+        return o.textContent.replace(/\s+\u2014.*$/, '').trim();
+    }
 
-    (function labelSizeOptions() {
-        if (!sizeSelect) {
-            return;
+    // "Other" is skipped: it needs a typed description, so it has no file name.
+    function validPlacementNames() {
+        var names = [];
+        if (!placementSelect) { return names; }
+        for (var i = 0; i < placementSelect.options.length; i++) {
+            var o = placementSelect.options[i];
+            if (o.value && o.value !== 'Other') { names.push(norm(o.value) + '.jpg'); }
         }
+        return names;
+    }
 
-        for (var i = 0; i < sizeSelect.options.length; i++) {
-            var option = sizeSelect.options[i];
-
-            if (Object.prototype.hasOwnProperty.call(SIZE_DIMENSIONS, option.value)) {
-                option.textContent = describeSize(option.value, '');
+    // The placement name only has to be INSIDE the file name, so
+    // "fullsleeverightarm.jpg" -> Full Sleeve. The longest match wins.
+    function findPlacementOption(fileName) {
+        var base = norm(fileName.replace(/\.[^.]+$/, ''));
+        if (!base || !placementSelect) { return null; }
+        var best = null;
+        var bestLen = 0;
+        for (var i = 0; i < placementSelect.options.length; i++) {
+            var o = placementSelect.options[i];
+            if (!o.value || o.value === 'Other') { continue; }
+            var key = norm(o.value);
+            if (base.indexOf(key) !== -1 && key.length > bestLen) {
+                best = o;
+                bestLen = key.length;
             }
         }
-    })();
+        return best;
+    }
 
-    // ==================================================
-    // APPOINTMENT TIME - 8:00 AM hanggang 5:00 PM lang
-    // Ginagawang dropdown kusa para walang 12 AM - 7 AM na option.
-    // Laging 8:00 AM ang default.
-    // ==================================================
+    // "left" / "right" / "center" in the file name also fills the Side field.
+    function findSide(fileName) {
+        var base = norm(fileName.replace(/\.[^.]+$/, ''));
+        if (base.indexOf('left') !== -1) { return 'Left'; }
+        if (base.indexOf('right') !== -1) { return 'Right'; }
+        if (base.indexOf('center') !== -1 || base.indexOf('centre') !== -1) { return 'Center'; }
+        return '';
+    }
 
-    function setupTimeField() {
-        if (!timeInput) {
+    // ---------- SIDE RULES (depende sa placement) ----------
+
+    function getAllowedSides(placement) {
+        var p = norm(placement);
+        var all = ['left', 'right', 'center'];
+
+        if (!p || p === 'other') { return all; }
+        if (p === 'fullchest') { return ['center']; }
+
+        // Left o Right lang
+        if (/sleeve|arm|wrist|hand|finger|shoulder|leg|thigh|calf|knee|ankle|foot|feet|rib|hip|ear|elbow/.test(p)) {
+            return ['left', 'right'];
+        }
+
+        // Center lang
+        if (/back|spine|stomach|abdomen|sternum/.test(p)) { return ['center']; }
+
+        return all;   // Chest, Neck, at iba pa
+    }
+
+    function applySideRules() {
+        if (!sideSelect || !placementSelect) { return; }
+
+        var allowed = getAllowedSides(placementSelect.value);
+        var before = sideSelect.value;
+        var forced = '';
+
+        for (var i = 0; i < sideSelect.options.length; i++) {
+            var o = sideSelect.options[i];
+            if (!o.value) { continue; }            // "Select side" placeholder
+            var ok = allowed.indexOf(o.value.toLowerCase()) !== -1;
+            o.disabled = !ok;
+            o.hidden = !ok;
+            if (ok && allowed.length === 1) { forced = o.value; }
+        }
+
+        if (forced) {
+            sideSelect.value = forced;             // automatic Center
+        } else if (before && allowed.indexOf(before.toLowerCase()) === -1) {
+            sideSelect.value = '';                 // hindi pwede ang dating side
+        }
+
+        if (sideSelect.value !== before) { fire(sideSelect); }
+    }
+
+    // ---------- SIZE RULES (automatic size depende sa placement) ----------
+    // Dito mo palitan kung gusto mong ibang size ang isang placement.
+
+    var lastSizedPlacement = '';
+
+    function getAutoSize(placement) {
+        var p = norm(placement);
+        if (!p || p === 'other') { return ''; }
+
+        if (/fullback|backpiece|fullchest|fullleg/.test(p)) { return 'large'; }
+
+        if (/sleeve|back|chest|arm|shoulder|thigh|leg|calf|rib|stomach|abdomen|spine|hip/.test(p)) {
+            return 'medium';
+        }
+
+        if (/wrist|hand|finger|ankle|foot|feet|ear|neck|elbow|knee|sternum/.test(p)) { return 'small'; }
+
+        return '';   // walang rule: ang client ang pipili
+    }
+
+    function applySizeRules() {
+        if (!sizeSelect || !placementSelect) { return; }
+
+        // Minimalist: fixed size mula sa clientdashboard.js, huwag galawin
+        if ((typeSelect && /minimal/i.test(typeSelect.value)) || sizeSelect.disabled) {
+            lastSizedPlacement = '';
             return;
         }
 
-        if (timeInput.tagName !== 'SELECT') {
-            var select = document.createElement('select');
+        // Isang beses lang bawat bagong placement, para mapalitan pa rin ng client
+        var placement = placementSelect.value;
+        if (placement === lastSizedPlacement) { return; }
+        lastSizedPlacement = placement;
 
-            select.id = timeInput.id;
-            select.name = timeInput.name || 'time';
-            select.className = timeInput.className;
-            select.required = true;
+        var size = getAutoSize(placement);
+        if (!size) { return; }
 
-            timeInput.parentNode.replaceChild(select, timeInput);
-            timeInput = select;
+        for (var i = 0; i < sizeSelect.options.length; i++) {
+            var o = sizeSelect.options[i];
+            if (!o.value || o.disabled) { continue; }
+            if (norm(o.value).indexOf(size) === 0 || norm(o.textContent).indexOf(size) === 0) {
+                if (sizeSelect.value !== o.value) {
+                    sizeSelect.value = o.value;
+                    fire(sizeSelect);   // para ma-update ng clientdashboard.js ang price
+                }
+                return;
+            }
         }
+    }
+
+    function setHint(text, isError) {
+        if (!imageHint) { return; }
+        imageHint.textContent = text;
+        imageHint.style.color = isError ? '#c0392b' : '#2e7d32';
+    }
+
+    if (imageInput) {
+        imageInput.addEventListener('change', function () {
+            var file = imageInput.files && imageInput.files[0];
+
+            if (!file) {
+                hasImage = !!designImage;
+                setHint(designImage ? 'Design selected from gallery.' : '', false);
+                syncStyleCards();
+                return;
+            }
+
+            var match = findPlacementOption(file.name);
+
+            if (!match) {
+                imageInput.value = '';      // reject the file
+                hasImage = !!designImage;   // kung may design na galing gallery, OK pa rin
+                setHint(designImage
+                    ? 'Design selected from gallery.'
+                    : 'example.' + validPlacementNames().join(', '), !designImage);
+                syncStyleCards();
+                return;
+            }
+
+            designImage = '';               // sariling upload na ang gagamitin
+            hasImage = true;
+            if (sideSelect) { sideSelect.value = ''; }   // burahin ang side ng lumang image
+            placementSelect.value = match.value; // auto-select placement from file name
+            lastSizedPlacement = '';             // bagong image = i-apply ulit ang size
+            fire(placementSelect);
+
+            var side = findSide(file.name);
+            if (side && sideSelect &&
+                getAllowedSides(match.value).indexOf(side.toLowerCase()) !== -1) {
+                sideSelect.value = side;
+                fire(sideSelect);
+            }
+            applySideRules();
+
+            var finalSide = sideSelect ? sideSelect.value : '';
+            setHint('Placement: ' + optionLabel(match) +
+                (finalSide ? ' (' + finalSide + ')' : ' - pumili ng side'), false);
+            sync();
+        });
+    }
+
+    // ---------- STYLE CARDS ----------
+
+    function buildStyleCards() {
+        if (!styleGrid || !typeSelect) { return; }
 
         var html = '';
 
-        for (var m = 8 * 60; m <= 17 * 60; m += 30) {
-            var value = String(Math.floor(m / 60)).padStart(2, '0') + ':' +
-                String(m % 60).padStart(2, '0');
-
-            html += '<option value="' + value + '">' + formatTimeLabel(value) + '</option>';
+        for (var i = 0; i < typeSelect.options.length; i++) {
+            var o = typeSelect.options[i];
+            if (!o.value) { continue; }
+            html += '<button type="button" class="style-card" data-value="' +
+                o.value.replace(/"/g, '&quot;') + '">' + o.textContent + '</button>';
         }
 
-        timeInput.innerHTML = html;
-        timeInput.value = OPEN_TIME;
-    }
+        styleGrid.innerHTML = html;
 
-    function resetTimeToOpening() {
-        if (timeInput) {
-            timeInput.value = OPEN_TIME;
-        }
-    }
+        styleGrid.addEventListener('click', function (e) {
+            var card = e.target.closest('.style-card');
+            if (!card) { return; }
 
-    setupTimeField();
+            if (!hasImage) {                // locked until image is inserted
+                setHint(LOCK_MSG, true);
+                return;
+            }
 
-    // Pagbukas ng booking modal, 8:00 AM agad
-    if (typeof window.openAppointmentModal === 'function') {
-        var originalOpenModal = window.openAppointmentModal;
-
-        window.openAppointmentModal = function () {
-            var result = originalOpenModal.apply(this, arguments);
-            resetTimeToOpening();
-            return result;
-        };
-    }
-
-    // ==================================================
-    // CELLPHONE NUMBER - numbers lang, 11 digits
-    // ==================================================
-
-    function setupPhoneField() {
-        if (!phoneInput) {
-            return;
-        }
-
-        phoneInput.type = 'tel';
-        phoneInput.maxLength = PHONE_LENGTH;
-        phoneInput.minLength = PHONE_LENGTH;
-        phoneInput.pattern = '[0-9]{' + PHONE_LENGTH + '}';
-        phoneInput.inputMode = 'numeric';
-        phoneInput.required = true;
-
-        if (!phoneInput.placeholder) {
-            phoneInput.placeholder = '0965-308-776-6';
-        }
-
-        phoneInput.addEventListener('input', function () {
-            phoneInput.value = phoneInput.value
-                .replace(/\D/g, '')
-                .slice(0, PHONE_LENGTH);
+            typeSelect.value = card.getAttribute('data-value');
+            fire(typeSelect); // clientdashboard.js applies Minimalist fixed size + price
+            sync();
         });
     }
 
-    setupPhoneField();
-
-    // ==================================================
-    // TATTOO SIZE -> AUTOMATIC NA HALAGA
-    // ==================================================
-
-    function refreshAmount() {
-        if (!sizeSelect || !amountInput) {
-            return 0;
-        }
-
-        var size = sizeSelect.value;
-        var type = tattooTypeSelect ? tattooTypeSelect.value : '';
-        var isCustom = size === 'Custom';
-
-        if (customSizeRow) {
-            customSizeRow.hidden = !isCustom;
-        }
-
-        if (widthInput && heightInput) {
-            widthInput.required = isCustom;
-            heightInput.required = isCustom;
-
-            if (!isCustom) {
-                widthInput.value = '';
-                heightInput.value = '';
-            }
-        }
-
-        var result = computeAmount(
-            size,
-            widthInput ? widthInput.value : '',
-            heightInput ? heightInput.value : '',
-            type
-        );
-
-        amountInput.value = result.amount.toFixed(2);
-
-        if (amountDisplay) {
-            amountDisplay.textContent = formatPeso(result.amount);
-        }
-
-        if (amountNote) {
-            amountNote.textContent = result.note;
-        }
-
-        refreshBalance(result.amount);
-
-        return result.amount;
-    }
-
-    // ==================================================
-    // PAYMENT - Cash o GCash, at ang natitirang balanse
-    // ==================================================
-
-    function refreshBalance(total) {
-        if (!balanceInput) {
-            return 0;
-        }
-
-        var due = Number(total === undefined ? (amountInput ? amountInput.value : 0) : total) || 0;
-        var paid = Number(paymentAmountInput ? paymentAmountInput.value : 0) || 0;
-
-        if (paymentAmountInput) {
-            paymentAmountInput.max = due;
-        }
-
-        var balance = Math.max(due - paid, 0);
-        balanceInput.value = balance.toFixed(2);
-
-        if (balanceDisplay) {
-            balanceDisplay.textContent = formatPeso(balance);
-        }
-
-        var method = paymentMethodSelect && paymentMethodSelect.value
-            ? ' via ' + paymentMethodSelect.value
-            : '';
-
-        if (paymentNote) {
-            if (paid <= 0) {
-                paymentNote.textContent = 'Enter your payment to see the remaining balance.';
-            } else if (paid > due) {
-                paymentNote.textContent = 'Payment is more than the total amount of ' +
-                    formatPeso(due) + '.';
-            } else if (balance === 0) {
-                paymentNote.textContent = 'Fully paid' + method + '.';
-            } else {
-                paymentNote.textContent = formatPeso(paid) + ' paid' + method +
-                    ' out of ' + formatPeso(due) + '.';
-            }
-        }
-
-        return balance;
-    }
-
-    if (paymentAmountInput) {
-        paymentAmountInput.addEventListener('input', function () {
-            refreshBalance();
-        });
-    }
-
-    // ==================================================
-    // GCASH - ipakita ang QR / number ng tattoo owner
-    // ==================================================
-
-    // ====== PALITAN ITO NG TOTOONG GCASH MO ======
-    var GCASH_NUMBER = '0965-308-776-6';
-    var GCASH_NAME = 'ISM M. B';
-    var GCASH_QR = '/images/gcash-qr.jpg';   // ilagay ang QR sa public/images/
-    // =============================================
-
-    var gcashBox = document.getElementById('gcashBox');
-    var gcashQr = document.getElementById('gcashQr');
-    var gcashCopy = document.getElementById('gcashCopy');
-
-    (function injectGcashStyles() {
-        if (document.getElementById('gcashStyles')) {
-            return;
-        }
-
-        var style = document.createElement('style');
-        style.id = 'gcashStyles';
-
-        style.textContent =
-            '.gcash-box{display:flex;flex-direction:column;align-items:center;gap:10px;' +
-            'padding:14px;margin-bottom:12px;border:1px solid #0a6cff;border-radius:10px;' +
-            'background:rgba(10,108,255,.08);text-align:center}' +
-            '.gcash-box[hidden]{display:none}' +
-            '.gcash-qr{width:180px;max-width:100%;border-radius:8px;background:#fff;padding:6px}' +
-            '.gcash-info{width:100%;font-size:13px;text-align:left}' +
-            '.gcash-row{display:flex;justify-content:space-between;align-items:center;' +
-            'gap:8px;padding:3px 0}' +
-            '.gcash-row span{opacity:.7}' +
-            '.gcash-copy{padding:3px 10px;font-size:12px;border:none;border-radius:4px;' +
-            'background:#0a6cff;color:#fff;cursor:pointer}';
-
-        document.head.appendChild(style);
-    })();
-
-    function setGcashText(id, text) {
-        var el = document.getElementById(id);
-
-        if (el) {
-            el.textContent = text;
+    function syncStyleCards() {
+        if (!styleGrid || !typeSelect) { return; }
+        var cards = styleGrid.querySelectorAll('.style-card');
+        for (var i = 0; i < cards.length; i++) {
+            cards[i].classList.toggle('selected',
+                cards[i].getAttribute('data-value') === typeSelect.value);
+            cards[i].classList.toggle('locked', !hasImage);
+            cards[i].setAttribute('aria-disabled', String(!hasImage));
+            // hover message
+            if (!hasImage) { cards[i].title = LOCK_MSG; }
+            else { cards[i].removeAttribute('title'); }
         }
     }
 
-    // Lalabas agad ang GCash block pagpinindot ang GCash, kahit wala pang amount
-    function refreshGcash() {
-        if (!gcashBox) {
-            return;
+    // ---------- CALENDAR ----------
+
+    var now = phNow();
+    var viewYear = now.year;
+    var viewMonth = now.month;
+
+    function renderCalendar() {
+        if (!calGrid) { return; }
+
+        var today = phNow().date;
+        var first = new Date(viewYear, viewMonth, 1);
+        var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+        if (calLabel) {
+            calLabel.textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
         }
 
-        var isGcash = Boolean(paymentMethodSelect && paymentMethodSelect.value === 'GCash');
-        var due = Number(amountInput ? amountInput.value : 0) || 0;
-
-        gcashBox.hidden = !isGcash;
-
-        if (!isGcash) {
-            return;
-        }
-
-        if (gcashQr && gcashQr.getAttribute('src') !== GCASH_QR) {
-            gcashQr.style.display = '';
-            gcashQr.src = GCASH_QR;
-        }
-
-        setGcashText('gcashName', GCASH_NAME);
-        setGcashText('gcashNumber', GCASH_NUMBER);
-        // Wala nang input, kaya ang kabuuang halaga ang ipapakita
-        setGcashText('gcashAmount', due > 0 ? formatPeso(due) : '-');
-    }
-
-    // Cash lang ang may input ng amount. Sa GCash, itinatago ang input.
-    function refreshPaymentAccess() {
-        if (!paymentAmountInput) {
-            return;
-        }
-
-        var method = paymentMethodSelect ? paymentMethodSelect.value : '';
-        var isCash = method === 'Cash';
-        var isGcash = method === 'GCash';
-
-        // Ang buong field group (label + input) ang itatago
-        var group = paymentAmountInput.closest('.form-group') ||
-            paymentAmountInput.parentNode;
-
-        if (group) {
-            group.style.display = isGcash ? 'none' : '';
-        }
-
-        paymentAmountInput.disabled = !isCash;
-
-        if (!isCash) {
-            paymentAmountInput.value = '';
-            paymentAmountInput.placeholder = 'Choose Cash first';
-            refreshBalance();
-        } else {
-            paymentAmountInput.placeholder = 'Enter amount';
-        }
-    }
-
-    // Kung walang QR image, number na lang ang makikita
-    if (gcashQr) {
-        gcashQr.addEventListener('error', function () {
-            gcashQr.style.display = 'none';
-        });
-    }
-
-    if (gcashCopy) {
-        gcashCopy.addEventListener('click', function () {
-            if (navigator.clipboard) {
-                navigator.clipboard.writeText(GCASH_NUMBER).then(function () {
-                    gcashCopy.textContent = 'Copied!';
-                    setTimeout(function () { gcashCopy.textContent = 'Copy'; }, 1500);
-                });
-            }
-        });
-    }
-
-    if (paymentAmountInput) {
-        paymentAmountInput.addEventListener('input', refreshGcash);
-    }
-
-    if (paymentMethodSelect) {
-        paymentMethodSelect.addEventListener('change', function () {
-            refreshPaymentAccess();
-            refreshBalance();
-            refreshGcash();
-        });
-    }
-
-    // form.reset() ay hindi nagpapadala ng change event
-    if (form) {
-        form.addEventListener('reset', function () {
-            setTimeout(function () {
-                refreshPaymentAccess();
-                refreshGcash();
-            }, 0);
-        });
-    }
-
-    // Minimalist: naka-fixed ang size (Small) at ang presyo ay 700
-    var FIXED_SIZE_BY_TYPE = {
-        Minimalist: 'Small'
-    };
-
-    function applyTypeFixedSize() {
-        if (!sizeSelect || !tattooTypeSelect) {
-            return;
-        }
-
-        var fixed = FIXED_SIZE_BY_TYPE[tattooTypeSelect.value];
-
-        if (fixed) {
-            sizeSelect.value = fixed;
-            sizeSelect.disabled = true;
-            sizeSelect.title = describeSize(fixed, tattooTypeSelect.value) +
-                ' is a fixed size and rate.';
-        } else {
-            sizeSelect.disabled = false;
-            sizeSelect.title = '';
-        }
-
-        refreshAmount();
-    }
-
-    if (tattooTypeSelect) {
-        tattooTypeSelect.addEventListener('change', applyTypeFixedSize);
-    }
-
-    if (sizeSelect) {
-        sizeSelect.addEventListener('change', refreshAmount);
-    }
-
-    if (widthInput) {
-        widthInput.addEventListener('input', refreshAmount);
-    }
-
-    if (heightInput) {
-        heightInput.addEventListener('input', refreshAmount);
-    }
-
-    // ==================================================
-    // PLACEMENT - saan ilalagay ang tattoo
-    // ==================================================
-
-    if (placementSelect) {
-        placementSelect.addEventListener('change', function () {
-            var isOther = placementSelect.value === 'Other';
-
-            if (placementOtherGroup) {
-                placementOtherGroup.hidden = !isOther;
-            }
-
-            if (placementOtherInput) {
-                placementOtherInput.required = isOther;
-
-                if (!isOther) {
-                    placementOtherInput.value = '';
-                }
-            }
-        });
-    }
-
-    applyTypeFixedSize();
-    refreshAmount();
-    refreshPaymentAccess();
-    refreshGcash();
-
-    // ==================================================
-    // REFERENCE PHOTO - napiling design galing sa /photos
-    // Kusang ginagawa ang UI, walang kailangang baguhin sa EJS.
-    // ==================================================
-
-    var chosenBox = null;
-    var chosenImage = null;
-    var chosenName = null;
-    var referenceUrlInput = null;
-
-    function injectStyles() {
-        if (document.getElementById('chosenDesignStyles')) {
-            return;
-        }
-
-        var style = document.createElement('style');
-        style.id = 'chosenDesignStyles';
-
-        style.textContent =
-            '.chosen-design{display:flex;align-items:center;gap:12px;padding:10px;' +
-            'margin-bottom:10px;border:1px solid #ddd;border-radius:8px;background:#fafafa}' +
-            '.chosen-design img{width:64px;height:64px;object-fit:cover;border-radius:6px}' +
-            '.chosen-design-info{display:flex;flex-direction:column;flex:1;font-size:13px}' +
-            '.chosen-design-remove{border:none;background:transparent;font-size:22px;' +
-            'line-height:1;cursor:pointer;color:#c0392b}';
-
-        document.head.appendChild(style);
-    }
-
-    function buildChosenUi() {
-        if (chosenBox || !form) {
-            return;
-        }
-
-        injectStyles();
-
-        // Hidden input na ipinapadala sa server
-        referenceUrlInput = document.getElementById('referenceUrl');
-
-        if (!referenceUrlInput) {
-            referenceUrlInput = document.createElement('input');
-            referenceUrlInput.type = 'hidden';
-            referenceUrlInput.id = 'referenceUrl';
-            referenceUrlInput.name = 'referenceUrl';
-            form.appendChild(referenceUrlInput);
-        }
-
-        chosenBox = document.createElement('div');
-        chosenBox.id = 'chosenDesign';
-        chosenBox.className = 'chosen-design';
-        chosenBox.style.display = 'none';
-
-        chosenBox.innerHTML =
-            '<img id="chosenDesignImage" src="" alt="Selected design">' +
-            '<div class="chosen-design-info">' +
-                '<strong id="chosenDesignName"></strong>' +
-                '<small>Selected from Photos Gallery</small>' +
-            '</div>' +
-            '<button type="button" id="clearChosenDesign" class="chosen-design-remove">&times;</button>';
-
-        // Ilalagay sa itaas mismo ng file input; kung wala, sa dulo ng form
-        if (fileInput && fileInput.parentNode) {
-            fileInput.parentNode.insertBefore(chosenBox, fileInput);
-        } else {
-            form.appendChild(chosenBox);
-        }
-
-        chosenImage = document.getElementById('chosenDesignImage');
-        chosenName = document.getElementById('chosenDesignName');
-
-        document.getElementById('clearChosenDesign')
-            .addEventListener('click', clearChosenDesign);
-    }
-
-    function normalizeName(value) {
-        return String(value || '')
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, ' ')
-            .trim();
-    }
-
-    // Piliin sa "Tattoo Style" ang option na tugma sa pangalan ng photo.
-    // Kung wala, gagawa ng bagong option gamit mismo ang pangalan.
-    function selectTattooTypeByName(name) {
-        if (!tattooTypeSelect || !name) {
-            return;
-        }
-
-        var target = normalizeName(name);
-
-        if (!target) {
-            return;
-        }
-
-        var match = -1;
-        var i, option, optValue, optText;
-
-        // 1. Eksaktong tugma (value o text)
-        for (i = 0; i < tattooTypeSelect.options.length; i++) {
-            option = tattooTypeSelect.options[i];
-
-            if (!option.value) {
-                continue;
-            }
-
-            optValue = normalizeName(option.value);
-            optText = normalizeName(option.textContent);
-
-            if (optValue === target || optText === target) {
-                match = i;
-                break;
-            }
-        }
-
-        // 2. Partial na tugma, hal. "Minimalist Rose" -> "Minimalist"
-        if (match === -1) {
-            for (i = 0; i < tattooTypeSelect.options.length; i++) {
-                option = tattooTypeSelect.options[i];
-                optValue = normalizeName(option.value);
-
-                if (optValue &&
-                    (target.indexOf(optValue) !== -1 || optValue.indexOf(target) !== -1)) {
-                    match = i;
-                    break;
-                }
-            }
-        }
-
-        // 3. Walang tugma: idagdag ang pangalan ng photo bilang bagong option
-        if (match === -1) {
-            option = document.createElement('option');
-            option.value = name;
-            option.textContent = name;
-            option.setAttribute('data-from-photo', 'true');
-            tattooTypeSelect.appendChild(option);
-            match = tattooTypeSelect.options.length - 1;
-        }
-
-        tattooTypeSelect.selectedIndex = match;
-        applyTypeFixedSize();
-    }
-
-    function showChosenDesign(title, image) {
-        buildChosenUi();
-
-        if (!chosenBox) {
-            return;
-        }
-
-        referenceUrlInput.value = image;
-        chosenImage.src = image;
-        chosenName.textContent = title || 'Selected design';
-        chosenBox.style.display = 'flex';
-
-        if (fileInput) {
-            fileInput.value = '';
-        }
-
-        // Tattoo style = pangalan ng napiling photo
-        selectTattooTypeByName(title);
-    }
-
-    function clearChosenDesign() {
-        if (referenceUrlInput) {
-            referenceUrlInput.value = '';
-        }
-
-        if (chosenBox) {
-            chosenBox.style.display = 'none';
-        }
-
-        if (chosenImage) {
-            chosenImage.src = '';
-        }
-
-        // Alisin ang option na idinagdag galing sa pangalan ng photo
-        var extra = tattooTypeSelect
-            ? tattooTypeSelect.querySelectorAll('option[data-from-photo]')
-            : [];
-
-        if (extra.length) {
-            for (var k = 0; k < extra.length; k++) {
-                extra[k].remove();
-            }
-
-            applyTypeFixedSize();
-        }
-    }
-
-    // Kung mag-a-upload ng sariling larawan, iyon ang mananaig
-    if (fileInput) {
-        fileInput.addEventListener('change', function () {
-            if (fileInput.files && fileInput.files.length) {
-                clearChosenDesign();
-            }
-        });
-    }
-
-    function openBookingModal() {
-        if (typeof window.openAppointmentModal === 'function') {
-            window.openAppointmentModal();
-            return;
-        }
-
-        // Fallback: hanapin ang modal na naglalaman ng form
-        var modal = document.getElementById('appointmentModal');
-
-        if (!modal && form) {
-            modal = form.closest('.modal');
-        }
-
-        if (modal) {
-            modal.style.display = 'flex';
-            modal.classList.add('active', 'show');
-        }
-
-        resetTimeToOpening();
-    }
-
-    (function applyDesignFromUrl() {
-        var params = new URLSearchParams(window.location.search);
-        var image = params.get('image');
-
-        if (!image) {
-            return;
-        }
-
-        showChosenDesign(params.get('design') || '', image);
-        openBookingModal();
-    })();
-
-    // ==================================================
-    // PAY BALANCE - Cash: may input. GCash: walang input,
-    // buong balance ang babayaran, maghihintay ng admin.
-    // ==================================================
-
-    // Itinatago ang amount input kapag GCash ang napili
-    function applyPayMethod(select) {
-        if (!tableBody || !select) {
-            return;
-        }
-
-        var id = select.getAttribute('data-id');
-
-        var amountField = tableBody.querySelector('.pay-amount[data-id="' + id + '"]');
-        var note = tableBody.querySelector('.pay-note[data-id="' + id + '"]');
-        var isGcash = select.value === 'GCash';
-
-        if (amountField) {
-            amountField.hidden = isGcash;
-
-            if (isGcash) {
-                amountField.value = '';
-            }
-        }
-
-        if (note) {
-            note.hidden = !isGcash;
-        }
-    }
-
-    function showPaid(balance, method) {
-        if (typeof window.showPaymentModal === 'function') {
-            window.showPaymentModal(balance, method);
-        } else {
-            alert('Payment Successful. Remaining balance: ' + formatPeso(balance) + '.');
-        }
-    }
-
-    // ==================================================
-    // MY APPOINTMENTS
-    // ==================================================
-
-    function render(appointments) {
-        if (!tableBody) {
-            return;
-        }
-
-        if (!appointments.length) {
-            tableBody.innerHTML =
-                '<tr><td colspan="11" style="text-align:center;">No appointments yet.</td></tr>';
-            return;
-        }
-
-        // Tandaan ang napiling method / amount para hindi mag-reset tuwing refresh
-        var savedPay = {};
-
-        tableBody.querySelectorAll('.pay-method').forEach(function (s) {
-            var sid = s.getAttribute('data-id');
-            var amt = tableBody.querySelector('.pay-amount[data-id="' + sid + '"]');
-
-            savedPay[sid] = {
-                method: s.value,
-                amount: amt ? amt.value : ''
-            };
-        });
-
-        tableBody.innerHTML = appointments.map(function (a) {
-            var status = a.status || 'Pending';
-
-            // Ang lumang records ay "size" ang field, hindi "tattooSize",
-            // at ang Minimalist ay laging Small.
-            var sizeValue = a.tattooSize || a.size ||
-                FIXED_SIZE_BY_TYPE[a.tattooType] || '';
-
-            var size = describeSize(sizeValue, a.tattooType) || 'N/A';
-
-            if (sizeValue === 'Custom' && a.customWidth && a.customHeight) {
-                size = 'Custom (' + a.customWidth + ' x ' + a.customHeight + ' in)';
-            }
-
-            var placement = a.placement === 'Other'
-                ? (a.placementOther || 'Other')
-                : (a.placement || 'N/A');
-
-            if (a.placementSide) {
-                placement = a.placementSide + ' ' + placement;
-            }
-
-            // Kung hindi pa na-set ang amount (lumang booking), kuwentahin
-            // gamit ang parehong presyo na ginagamit sa booking form.
-            var amount = Number(a.amount || 0);
-
-            if (!amount) {
-                amount = computeAmount(
-                    sizeValue,
-                    a.customWidth,
-                    a.customHeight,
-                    a.tattooType
-                ).amount;
-            }
-
-            var paid = Number(a.paymentAmount || 0);
-
-            if (!paid && a.payment === 'Paid') {
-                paid = amount;
-            }
-
-            var balance = a.balance === undefined || a.balance === null ||
-                (Number(a.balance) === 0 && amount > paid)
-                ? Math.max(amount - paid, 0)
-                : Number(a.balance);
-
-            var method = a.paymentMethod ||
-                (a.payment && a.payment !== 'Unpaid' && a.payment !== 'Paid'
-                    ? a.payment
-                    : '');
-
-            var payment = paid > 0
-                ? formatPeso(paid) + (method ? ' (' + method + ')' : ' (Paid)')
-                : (method || 'Unpaid');
-
-            // Kung may natitirang balanse, may input para makabayad ulit.
-            var canPay = balance > 0 && status !== 'Cancelled';
-
-            var payCell = canPay
-                ? '<div class="pay-box">' +
-                    '<select class="pay-method" data-id="' + escapeHtml(a._id) + '">' +
-                        '<option value="Cash">Cash</option>' +
-                        '<option value="GCash">GCash</option>' +
-                    '</select>' +
-                    '<input type="number" class="pay-amount" data-id="' + escapeHtml(a._id) + '" ' +
-                        'min="0.01" step="0.01" max="' + balance + '" ' +
-                        'placeholder="' + balance.toFixed(2) + '">' +
-                    '<span class="pay-note" data-id="' + escapeHtml(a._id) + '" hidden>' +
-                        'Full balance via GCash</span>' +
-                    '<button type="button" class="pay-btn" data-id="' + escapeHtml(a._id) + '">Pay</button>' +
-                  '</div>'
-                : '<span class="pay-done">' +
-                    (Number(a.amount || amount) > 0 ? 'Fully paid' : '-') +
-                  '</span>';
-
-            return '<tr>' +
-                '<td>' + escapeHtml(a.artist) + '</td>' +
-                '<td>' + formatDate(a.date) + '</td>' +
-                '<td>' + escapeHtml(a.time) + '</td>' +
-                '<td>' + escapeHtml(a.tattooType) + '</td>' +
-                '<td>' + escapeHtml(size) + '</td>' +
-                '<td>' + escapeHtml(placement) + '</td>' +
-                '<td>' + escapeHtml(formatPeso(amount)) + '</td>' +
-                '<td>' + escapeHtml(payment) + '</td>' +
-                '<td>' + escapeHtml(formatPeso(balance)) + '</td>' +
-                '<td><span class="status status-' + status.toLowerCase() + '">' +
-                    escapeHtml(status) +
-                '</span></td>' +
-                '<td>' + payCell + '</td>' +
-            '</tr>';
+        var html = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (d) {
+            return '<div class="cal-head">' + d + '</div>';
         }).join('');
 
-        // Ibalik ang napili, tapos i-apply ang GCash / Cash na itsura
-        tableBody.querySelectorAll('.pay-method').forEach(function (s) {
-            var sid = s.getAttribute('data-id');
-            var old = savedPay[sid];
+        for (var b = 0; b < first.getDay(); b++) { html += '<div></div>'; }
 
-            if (old) {
-                s.value = old.method;
+        for (var d = 1; d <= daysInMonth; d++) {
+            var value = viewYear + '-' + pad(viewMonth + 1) + '-' + pad(d);
+            var past = value < today;
+            var selected = dateInput && dateInput.value === value;
 
-                var amt = tableBody.querySelector('.pay-amount[data-id="' + sid + '"]');
+            html += '<button type="button" class="cal-day' + (selected ? ' selected' : '') +
+                '" data-date="' + value + '"' + (past ? ' disabled' : '') + '>' + d + '</button>';
+        }
 
-                if (amt) {
-                    amt.value = old.amount;
-                }
-            }
+        calGrid.innerHTML = html;
 
-            applyPayMethod(s);
+        // Do not allow browsing to months that are entirely in the past
+        if (calPrev) {
+            var cur = phNow();
+            calPrev.disabled = viewYear < cur.year ||
+                (viewYear === cur.year && viewMonth <= cur.month);
+        }
+    }
+
+    if (calGrid) {
+        calGrid.addEventListener('click', function (e) {
+            var btn = e.target.closest('.cal-day');
+            if (!btn || btn.disabled || !dateInput) { return; }
+            dateInput.value = btn.getAttribute('data-date');
+            fire(dateInput);
+            renderCalendar();
+            renderTimes();
+            updateSummary();
         });
     }
 
-    // ==================================================
-    // PAY BALANCE - events
-    // ==================================================
+    if (calPrev) {
+        calPrev.addEventListener('click', function () {
+            viewMonth--;
+            if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+            renderCalendar();
+        });
+    }
 
-    if (tableBody) {
-        tableBody.addEventListener('change', function (event) {
-            if (event.target.classList && event.target.classList.contains('pay-method')) {
-                applyPayMethod(event.target);
+    if (calNext) {
+        calNext.addEventListener('click', function () {
+            viewMonth++;
+            if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+            renderCalendar();
+        });
+    }
+
+    // ---------- TIME CHIPS (8:00 AM - 5:00 PM, Philippine Time) ----------
+
+    function renderTimes() {
+        if (!timeGrid || !timeInput) { return; }
+
+        var n = phNow();
+        var isToday = dateInput && dateInput.value === n.date;
+        var html = '';
+
+        for (var m = OPEN_MIN; m <= CLOSE_MIN; m += STEP) {
+            var value = pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+            var passed = isToday && value <= n.time;
+            var selected = timeInput.value === value;
+
+            html += '<button type="button" class="time-chip' + (selected ? ' selected' : '') +
+                '" data-time="' + value + '"' + (passed ? ' disabled' : '') + '>' +
+                label12(value) + '</button>';
+        }
+
+        timeGrid.innerHTML = html;
+    }
+
+    if (timeGrid) {
+        timeGrid.addEventListener('click', function (e) {
+            var btn = e.target.closest('.time-chip');
+            if (!btn || btn.disabled || !timeInput) { return; }
+            timeInput.value = btn.getAttribute('data-time');
+            fire(timeInput);
+            renderTimes();
+            updateSummary();
+        });
+    }
+
+    // ---------- BOOKING SUMMARY ----------
+
+    function setText(id, text) {
+        var el = document.getElementById(id);
+        if (el) { el.textContent = text || '-'; }
+    }
+
+    function selectedText(select) {
+        if (!select || !select.value) { return ''; }
+        var o = select.options[select.selectedIndex];
+        return o ? optionLabel(o) : select.value;
+    }
+
+    function updateSummary() {
+        setText('sumArtist', artistSelect ? artistSelect.value : '');
+        setText('sumStyle', selectedText(typeSelect));
+        setText('sumDate', dateInput && dateInput.value ? prettyDate(dateInput.value) : '');
+        setText('sumTime', timeInput && timeInput.value ? label12(timeInput.value) : '');
+        setText('sumSize', selectedText(sizeSelect));
+
+        var place = '';
+        if (placementSelect && placementSelect.value) {
+            place = placementSelect.value === 'Other'
+                ? (placementOther && placementOther.value.trim() ? placementOther.value.trim() : 'Other')
+                : placementSelect.value;
+            if (sideSelect && sideSelect.value) { place = sideSelect.value + ' ' + place; }
+        }
+        setText('sumPlacement', place);
+    }
+
+    function sync() {
+        applySideRules();
+        applySizeRules();
+        syncStyleCards();
+        updateSummary();
+    }
+
+    [artistSelect, sizeSelect, placementSelect, sideSelect, typeSelect].forEach(function (el) {
+        if (el) { el.addEventListener('change', sync); }
+    });
+
+    if (placementOther) { placementOther.addEventListener('input', updateSummary); }
+
+    // clientdashboard.js changes some fields from code (design picked from the
+    // gallery, Minimalist locking the size), which does not fire events.
+    setInterval(sync, 500);
+
+    // ---------- SAVING ----------
+
+    // key = pangalan ng field na hinihintay ng server.js
+    // Kinukuha sa id ng input; kung wala, sa name="" ng input.
+    var SERVER_FIELDS = [
+        'clientName', 'artist', 'date', 'time', 'tattooType', 'description',
+        'tattooSize', 'customWidth', 'customHeight',
+        'placement', 'placementOther', 'placementSide',
+        'paymentMethod', 'paymentAmount', 'referenceUrl'
+    ];
+
+    // Mga posibleng ibang id/name ng input para sa required na fields ng server
+    var FIELD_ALIASES = {
+        clientName: ['name', 'fullName', 'fullname', 'client', 'clientname']
+    };
+
+    function buildPayload() {
+        var fd = new FormData(form);
+
+        SERVER_FIELDS.forEach(function (key) {
+            var ids = [key].concat(FIELD_ALIASES[key] || []);
+            var el = null;
+            for (var i = 0; i < ids.length; i++) {
+                var cand = document.getElementById(ids[i]) || form.elements[ids[i]];
+                if (cand && cand.type !== 'file') {
+                    el = cand;
+                    if (cand.value) { break; }
+                }
             }
+            if (!el) { return; }
+            var val = el.value;                       // RadioNodeList also works
+            if (val === undefined || val === null) { return; }
+            if (!fd.has(key) || fd.get(key) === '') { fd.set(key, val); }
         });
 
-        tableBody.addEventListener('click', function (event) {
-            var button = event.target.closest
-                ? event.target.closest('.pay-btn')
-                : null;
+        // The server only accepts the image under the name "reference"
+        if (imageInput) {
+            if (imageInput.name && imageInput.name !== 'reference') { fd.delete(imageInput.name); }
+            fd.delete('reference');
+            if (imageInput.files && imageInput.files[0]) {
+                fd.set('reference', imageInput.files[0]);
+            } else if (designImage && /^(https?:\/\/|\/)/i.test(designImage)) {
+                fd.set('referenceUrl', designImage);   // design galing gallery
+            }
+        }
 
-            if (!button) {
+        if (SAVE_AS === 'json') {
+            var obj = {};
+            fd.forEach(function (v, k) {
+                if (v instanceof File) { return; }
+                obj[k] = v;
+            });
+            return { body: JSON.stringify(obj), headers: { 'Content-Type': 'application/json' } };
+        }
+
+        return { body: fd, headers: {} };   // browser sets the multipart header
+    }
+
+    function setSaving(on) {
+        saving = on;
+        var btn = form.querySelector('[type="submit"]');
+        if (btn) {
+            btn.disabled = on;
+            if (on) { btn.setAttribute('data-old', btn.textContent); btn.textContent = 'Saving...'; }
+            else if (btn.hasAttribute('data-old')) {
+                btn.textContent = btn.getAttribute('data-old');
+                btn.removeAttribute('data-old');
+            }
+        }
+    }
+
+    function saveBooking() {
+        if (saving) { return; }
+        setSaving(true);
+
+        var url = SAVE_URL;
+        var payload = buildPayload();
+
+        fetch(url, {
+            method: SAVE_METHOD,
+            headers: payload.headers,
+            body: payload.body,
+            credentials: 'same-origin'
+        })
+        .then(function (res) {
+            return res.text().then(function (text) {
+                var data = null;
+                try { data = text ? JSON.parse(text) : null; } catch (err) { data = null; }
+
+                if (!res.ok) {
+                    var msg = (data && (data.message || data.error)) ||
+                        text.replace(/<[^>]*>/g, ' ').trim().slice(0, 200) || res.statusText;
+                    var failure = new Error('Hindi na-save (' + res.status + '): ' + msg);
+                    failure.status = res.status;
+                    failure.data = data;
+                    throw failure;
+                }
+                return data;
+            });
+        })
+        .then(function (data) {
+            setSaving(false);
+            justSaved = true;
+            lastSaved = data && data.appointment ? data.appointment : null;
+            form.reset();   // reset handler below closes the form and shows the waiting modal
+
+            // Refresh the appointment list; if no loader function exists, reload the page
+            // (the waiting modal is shown again after the reload)
+            var refreshed = ['loadAppointments', 'fetchAppointments', 'renderAppointments'].some(function (fn) {
+                if (typeof window[fn] === 'function') { window[fn](); return true; }
+                return false;
+            });
+
+            if (!refreshed) {
+                lastSaved = null;
+                try { sessionStorage.setItem(WAIT_FLAG, '1'); } catch (err) { /* ignore */ }
+                setTimeout(function () { window.location.reload(); }, 150);
+            }
+        })
+        .catch(function (err) {
+            setSaving(false);
+
+            // May naghihintay nang appointment (hal. na-book mula sa ibang tab)
+            if (err && err.status === 409 && err.data && err.data.code === 'PENDING_EXISTS') {
+                if (typeof window.closeAppointmentModal === 'function') { window.closeAppointmentModal(); }
+                showWaiting(err.data.appointment);
                 return;
             }
 
-            var id = button.getAttribute('data-id');
+            console.error('Save failed:', err);
+            alert(err.message && err.message.indexOf('Hindi na-save') === 0
+                ? err.message
+                : 'Hindi na-save. Hindi maabot ang server: ' + err.message);
+        });
+    }
 
-            var amountField = tableBody.querySelector(
-                '.pay-amount[data-id="' + id + '"]'
-            );
+    // ---------- VALIDATION + SAVE (runs before clientdashboard.js's submit handler) ----------
 
-            var methodField = tableBody.querySelector(
-                '.pay-method[data-id="' + id + '"]'
-            );
+    form.addEventListener('submit', function (e) {
+        // We handle saving here, so stop any other submit handler / normal page submit.
+        e.preventDefault();
+        e.stopImmediatePropagation();
 
-            var method = methodField ? methodField.value : 'Cash';
-            var maximum = Number(amountField ? amountField.max : 0) || 0;
-            var value;
+        applySideRules();
 
-            if (method === 'GCash') {
-                // Walang input: buong natitirang balance ang babayaran
-                value = maximum;
-            } else {
-                value = Number(amountField ? amountField.value : 0) || 0;
+        var problem = '';
 
-                if (value <= 0) {
-                    alert('Please enter the amount you want to pay.');
-                    return;
-                }
+        if (!hasImage) {
+            problem = 'Please insert a reference image (e.g. fullsleeve.jpg).';
+        } else if (sideSelect && placementSelect && placementSelect.value &&
+                   placementSelect.value !== 'Other' && !sideSelect.value) {
+            problem = 'Please choose a side for your tattoo placement.';
+        } else if (!typeSelect || !typeSelect.value) {
+            problem = 'Please choose a tattoo style.';
+        } else if (!dateInput || !dateInput.value) {
+            problem = 'Please select a date on the calendar.';
+        } else if (!timeInput || !timeInput.value) {
+            problem = 'Please select a time.';
+        }
 
-                if (maximum && value > maximum) {
-                    alert('Payment cannot be more than the remaining balance of ' +
-                        formatPeso(maximum) + '.');
-                    return;
-                }
+        if (problem) {
+            alert(problem);
+            return;
+        }
+
+        saveBooking();
+    }, true);
+
+    // After form.reset() (successful booking) rebuild the visual widgets
+    form.addEventListener('reset', function () {
+        var saved = justSaved;
+        justSaved = false;
+
+        setTimeout(function () {
+            var n = phNow();
+            viewYear = n.year;
+            viewMonth = n.month;
+            hasImage = false;
+            designImage = '';
+            lastSizedPlacement = '';
+            setHint('', false);
+            renderCalendar();
+            renderTimes();
+            sync();
+
+            if (saved && typeof window.closeAppointmentModal === 'function') {
+                window.closeAppointmentModal();
             }
 
-            if (value <= 0) {
-                return;
-            }
+            if (saved && lastSaved) { showWaiting(lastSaved); }
+            lastSaved = null;
+        }, 0);
+    });
 
-            button.disabled = true;
+    // ---------- WAITING MODAL ----------
+    // Kapag may appointment nang naghihintay ng aksyon (Confirm / Reschedule / Cancel)
+    // ng admin o tattoo artist, ito na lang ang makikita ng client. Walang input,
+    // walang pwedeng gawin - maghihintay lang.
 
-            request('/api/appointments/' + id + '/pay', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    amount: value,
-                    paymentMethod: method
-                })
-            })
-                .then(function (data) {
-                    button.disabled = false;
+    var WAIT_POLL_MS = 15000;
+    var waitTimer = null;
 
-                    if (!data) {
-                        return;
-                    }
+    var waitCss = document.createElement('style');
+    waitCss.textContent =
+        '#waitModal{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);padding:16px}' +
+        '#waitModal.open{display:flex}' +
+        '#waitModal .wait-box{background:#16161b;color:#f2f2f2;border:1px solid rgba(255,255,255,.12);border-radius:14px;max-width:400px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}' +
+        '#waitModal .wait-icon{font-size:44px;line-height:1}' +
+        '#waitModal h3{margin:10px 0 8px;font-size:20px}' +
+        '#waitModal .wait-text{margin:0 0 16px;color:#b9b9c2;font-size:14px;line-height:1.5}' +
+        '#waitModal .wait-rows{border-top:1px dashed rgba(255,255,255,.2);padding-top:10px;text-align:left;font-size:13px}' +
+        '#waitModal .wait-row{display:flex;justify-content:space-between;gap:12px;padding:3px 0}' +
+        '#waitModal .wait-row span{color:#8e8e99}' +
+        '#waitModal .wait-ok{margin-top:18px;width:100%;padding:10px;border:0;border-radius:8px;background:#c0392b;color:#fff;font-size:14px;cursor:pointer}';
+    document.head.appendChild(waitCss);
 
-                    if (!data.success) {
-                        alert(data.message || 'Payment failed. Please try again.');
-                        return;
-                    }
+    var waitModal = document.createElement('div');
+    waitModal.id = 'waitModal';
+    waitModal.setAttribute('role', 'dialog');
+    waitModal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(waitModal);
 
-                    showPaid(data.appointment.balance, method);
-                    load();
-                })
-                .catch(function (error) {
-                    console.error('Error paying balance:', error);
-                    button.disabled = false;
-                    alert('An error occurred. Please try again.');
+    function node(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) { n.className = cls; }
+        if (text !== undefined) { n.textContent = text; }
+        return n;
+    }
+
+    function stopWaitPolling() {
+        if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
+    }
+
+    function closeWait() {
+        var reload = waitModal.getAttribute('data-reload') === '1';
+        waitModal.classList.remove('open');
+        waitModal.removeAttribute('data-reload');
+        stopWaitPolling();
+        if (reload) { window.location.reload(); }   // status changed -> refresh the table
+    }
+
+    waitModal.addEventListener('click', function (e) {
+        if (e.target === waitModal || e.target.classList.contains('wait-ok')) { closeWait(); }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && waitModal.classList.contains('open')) { closeWait(); }
+    });
+
+    function fmtServerDate(v) {
+        var d = new Date(v);
+        if (isNaN(d.getTime())) { return ''; }
+        return d.toLocaleDateString('en-US', {
+            year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
+        });
+    }
+
+    function fmtServerTime(t) {
+        return /^\d{1,2}:\d{2}$/.test(String(t || '')) ? label12(pad(t.split(':')[0]) + ':' + t.split(':')[1]) : (t || '');
+    }
+
+    // Asks the server if this client still has a request waiting for an answer.
+    function fetchPending() {
+        return fetch('/api/appointments/pending', { credentials: 'same-origin' })
+            .then(function (res) {
+                return res.json().then(function (d) {
+                    if (!res.ok || !d || !d.success) { throw new Error('pending check failed'); }
+                    return d;
                 });
-        });
-    }
-
-    function load() {
-        return request('/api/appointments')
-            .then(function (data) {
-                if (!data) {
-                    return;
-                }
-
-                if (data.success) {
-                    render(data.appointments || []);
-                } else {
-                    console.error(data.message);
-                }
-            })
-            .catch(function (error) {
-                console.error('Error loading appointments:', error);
             });
     }
 
-    // ==================================================
-    // BOOKING
-    // FormData - para talagang naipapadala ang reference photo.
-    // Huwag maglagay ng Content-Type header, awtomatiko iyon.
-    // ==================================================
+    function startWaitPolling() {
+        stopWaitPolling();
+        waitTimer = setInterval(function () {
+            if (!waitModal.classList.contains('open')) { stopWaitPolling(); return; }
 
-    if (form) {
-        form.addEventListener('submit', function (event) {
-            event.preventDefault();
-
-            var due = refreshAmount();
-
-            // Cellphone: eksaktong 11 digits
-            if (phoneInput && !/^\d{11}$/.test(phoneInput.value.trim())) {
-                alert('Cellphone number must be exactly ' + PHONE_LENGTH + ' digits.');
-                phoneInput.focus();
-                return;
-            }
-
-            // Oras: 8:00 AM hanggang 5:00 PM lang
-            var timeValue = timeInput ? timeInput.value : '';
-
-            if (timeInput && !isWithinBusinessHours(timeValue)) {
-                alert('Appointments are only available from 8:00 AM to 5:00 PM (Philippine Time).');
-                return;
-            }
-
-            // Hindi puwede ang petsa/oras na lumipas na (Philippine Time)
-            if (dateInput && dateInput.value && timeInput) {
-                var now = getPhilippineNow();
-
-                if (dateInput.value < now.date ||
-                    (dateInput.value === now.date && timeValue <= now.time)) {
-                    alert('Please choose a date and time that has not passed yet (Philippine Time).');
-                    return;
+            fetchPending().then(function (d) {
+                if (!d.pending) {
+                    stopWaitPolling();
+                    showWaitUpdate(d.latest);
                 }
-            }
-
-            if (due <= 0) {
-                alert('Please choose a tattoo size (and inches for a custom size) first.');
-                return;
-            }
-
-            if (paymentMethodSelect && !paymentMethodSelect.value) {
-                alert('Please choose a payment method (Cash or GCash).');
-                return;
-            }
-
-            if (paymentAmountInput && Number(paymentAmountInput.value || 0) > due) {
-                alert('Payment cannot be more than the total amount of ' + formatPeso(due) + '.');
-                return;
-            }
-
-            var submitButton = form.querySelector('button[type="submit"]');
-
-            if (submitButton) {
-                submitButton.disabled = true;
-            }
-
-            var payload = new FormData(form);
-
-            // Hindi kasama sa FormData ang naka-disable na select / input
-            if (sizeSelect && sizeSelect.disabled) {
-                payload.set('tattooSize', sizeSelect.value);
-            }
-
-            fetch('/api/appointments', {
-                method: 'POST',
-                credentials: 'same-origin',
-                body: payload
-            })
-                .then(function (response) {
-                    if (response.status === 401 || response.status === 403) {
-                        window.location.href = '/login';
-                        return null;
-                    }
-
-                    return response.json();
-                })
-                .then(function (data) {
-                    if (submitButton) {
-                        submitButton.disabled = false;
-                    }
-
-                    if (!data) {
-                        return;
-                    }
-
-                    if (!data.success) {
-                        alert(data.message || 'Booking failed. Please try again.');
-                        return;
-                    }
-
-                    form.reset();
-                    clearChosenDesign();
-                    resetTimeToOpening();
-                    applyTypeFixedSize();
-                    refreshPaymentAccess();
-                    refreshBalance();
-                    refreshGcash();
-
-                    if (typeof window.closeAppointmentModal === 'function') {
-                        window.closeAppointmentModal();
-                    }
-
-                    alert('Appointment booked! Please wait for the admin to confirm.');
-                    load();
-                })
-                .catch(function (error) {
-                    console.error('Error booking appointment:', error);
-
-                    if (submitButton) {
-                        submitButton.disabled = false;
-                    }
-
-                    alert('An error occurred. Please try again.');
-                });
-        });
+            }).catch(function () { /* try again next round */ });
+        }, WAIT_POLL_MS);
     }
 
-    // ==================================================
-    // INIT
-    // ==================================================
+    function openWaitBox(box, reloadOnClose) {
+        waitModal.innerHTML = '';
+        waitModal.appendChild(box);
+        if (reloadOnClose) { waitModal.setAttribute('data-reload', '1'); }
+        else { waitModal.removeAttribute('data-reload'); }
+        waitModal.classList.add('open');
+    }
 
-    load();
-    setInterval(load, REFRESH_MS);
+    function showWaiting(appt) {
+        var a = appt || {};
+        var box = node('div', 'wait-box');
 
-    document.addEventListener('visibilitychange', function () {
-        if (!document.hidden) {
-            load();
+        box.appendChild(node('div', 'wait-icon', '\u23F3'));
+        box.appendChild(node('h3', '', 'Waiting for Confirmation'));
+        box.appendChild(node('p', 'wait-text',
+            'Your appointment request was sent. Please wait for the admin or tattoo artist ' +
+            'to confirm, reschedule, or cancel it. You can book again after they respond.'));
+
+        var rows = node('div', 'wait-rows');
+        [
+            ['Artist', a.artist],
+            ['Style', a.tattooType],
+            ['Date', a.date ? fmtServerDate(a.date) : ''],
+            ['Time', fmtServerTime(a.time)],
+            ['Status', a.status || 'Pending']
+        ].forEach(function (r) {
+            if (!r[1]) { return; }
+            var row = node('div', 'wait-row');
+            row.appendChild(node('span', '', r[0]));
+            row.appendChild(node('b', '', r[1]));
+            rows.appendChild(row);
+        });
+        box.appendChild(rows);
+        box.appendChild(node('button', 'wait-ok', 'OK'));
+
+        openWaitBox(box, false);
+        startWaitPolling();
+    }
+
+    // Shown (while the waiting modal is open) when the admin / tattoo artist responds.
+    function showWaitUpdate(latest) {
+        var status = latest && latest.status ? latest.status : 'updated';
+        var box = node('div', 'wait-box');
+
+        box.appendChild(node('div', 'wait-icon', '\uD83D\uDD14'));
+        box.appendChild(node('h3', '', 'Your request was updated'));
+        box.appendChild(node('p', 'wait-text',
+            'Status: ' + status + '. Please check My Appointments for the details.'));
+        box.appendChild(node('button', 'wait-ok', 'OK'));
+
+        openWaitBox(box, true);
+    }
+
+    // ---------- OPEN THE BOOKING FORM (or the waiting modal) ----------
+
+    var openOriginal = window.openAppointmentModal;
+
+    function openBookingForm(self, args) {
+        var r;
+
+        if (typeof openOriginal === 'function') {
+            r = openOriginal.apply(self, args);
+        } else {
+            var m = document.getElementById('appointmentModal');
+            if (m) { m.style.display = 'flex'; }
         }
-    });
+
+        // so "today" and passed times are fresh
+        var n = phNow();
+        viewYear = n.year;
+        viewMonth = n.month;
+        renderCalendar();
+        renderTimes();
+        sync();
+        return r;
+    }
+
+    window.openAppointmentModal = function () {
+        var self = this;
+        var args = arguments;
+
+        fetchPending().then(function (d) {
+            if (d.pending) { showWaiting(d.pending); }
+            else { openBookingForm(self, args); }
+        }).catch(function () {
+            // Could not check: open the form; the server still blocks a second request.
+            openBookingForm(self, args);
+        });
+    };
+
+    // ---------- INIT ----------
+
+    // Galing sa "Choose Design" (photos.js): /clientdashboard?design=...&image=...
+    try {
+        var q = new URLSearchParams(window.location.search);
+        var chosenImage = q.get('image');
+        var chosenTitle = q.get('design');
+
+        if (chosenImage || chosenTitle) {
+            designImage = chosenImage || '(gallery)';
+            hasImage = true;                         // naka-approve na, kahit anong filename
+            setHint('Design selected: ' + (chosenTitle || 'from gallery'), false);
+
+            // Subukang ilagay ang image sa file input para ma-upload bilang "reference"
+            if (imageInput && chosenImage && /^(https?:\/\/|\/)/i.test(chosenImage)) {
+                fetch(chosenImage, { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.blob() : Promise.reject(); })
+                    .then(function (blob) {
+                        var name = decodeURIComponent(chosenImage.split('?')[0].split('/').pop() || 'design.jpg');
+                        var dt = new DataTransfer();
+                        dt.items.add(new File([blob], name, { type: blob.type || 'image/jpeg' }));
+                        imageInput.files = dt.files;   // walang 'change' event, kaya hindi nagva-validate
+                    })
+                    .catch(function () { /* referenceUrl na lang ang gagamitin */ });
+            }
+        }
+    } catch (err) { /* ignore */ }
+
+    buildStyleCards();
+    renderCalendar();
+    renderTimes();
+    sync();
+
+    // After the page reloaded following a new booking, show the waiting modal again
+    try {
+        if (sessionStorage.getItem(WAIT_FLAG) === '1') {
+            sessionStorage.removeItem(WAIT_FLAG);
+            fetchPending().then(function (d) {
+                if (d.pending) { showWaiting(d.pending); }
+            }).catch(function () { /* ignore */ });
+        }
+    } catch (err) { /* ignore */ }
 });
