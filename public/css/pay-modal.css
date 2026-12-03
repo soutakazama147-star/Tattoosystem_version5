@@ -1,0 +1,92 @@
+/* public/css/pay-modal.css
+   Pay Balance box + "Payment Successful" modal
+   Theme: black background, white and red text */
+
+   .pay-box { display: flex; gap: 4px; align-items: center; }
+
+   .pay-box select,
+   .pay-box input {
+       padding: 4px;
+       font-size: 12px;
+       border: 1px solid #ccc;
+       border-radius: 4px;
+   }
+   
+   .pay-box input { width: 80px; }
+   
+   .pay-box input[hidden],
+   .pay-note[hidden] { display: none; }
+   
+   .pay-note { font-size: 12px; color: #e74c3c; }
+   
+   .pay-btn {
+       padding: 4px 10px;
+       font-size: 12px;
+       border: none;
+       border-radius: 4px;
+       background: #c0392b;
+       color: #fff;
+       cursor: pointer;
+   }
+   
+   .pay-btn:disabled { opacity: .6; cursor: not-allowed; }
+   
+   .pay-done { font-size: 12px; color: #777; }
+   
+   /* ---------- Modal ---------- */
+   
+   #payModal {
+       position: fixed;
+       inset: 0;
+       z-index: 10001;
+       display: none;
+       align-items: center;
+       justify-content: center;
+       background: rgba(0, 0, 0, .8);
+       padding: 16px;
+   }
+   
+   #payModal.open { display: flex; }
+   
+   #payModal .pay-modal-box {
+       background: #000;
+       color: #fff;
+       border: 2px solid #c0392b;
+       border-radius: 14px;
+       max-width: 380px;
+       width: 100%;
+       padding: 28px 24px;
+       text-align: center;
+       box-shadow: 0 10px 40px rgba(192, 57, 43, .35);
+   }
+   
+   #payModal .pay-modal-icon {
+       width: 60px;
+       height: 60px;
+       margin: 0 auto 12px;
+       border-radius: 50%;
+       background: #c0392b;
+       color: #fff;
+       font-size: 32px;
+       line-height: 60px;
+   }
+   
+   #payModal h3 { margin: 0 0 8px; font-size: 22px; color: #e74c3c; }
+   
+   #payModal p { margin: 0 0 6px; font-size: 14px; color: #fff; line-height: 1.5; }
+   
+   #payModal .pay-modal-balance { color: #e74c3c; font-weight: 600; }
+   
+   #payModal .pay-modal-ok {
+       margin-top: 18px;
+       width: 100%;
+       padding: 10px;
+       border: 0;
+       border-radius: 8px;
+       background: #c0392b;
+       color: #fff;
+       font-size: 14px;
+       cursor: pointer;
+   }
+   
+   #payModal .pay-modal-ok:hover { background: #e74c3c; }
