@@ -6,9 +6,14 @@
 //
 // Needs in the HTML: <input type="file" id="reference"> placed BEFORE #styleGrid,
 // and <small id="imageHint"></small> under it.
-// The uploaded file name picks the Tattoo Placement (fullsleeve.jpg -> Full Sleeve).
-// The placement also limits the Side (fullback.jpg -> Center, fullsleeve.jpg -> Left/Right)
-// and picks the Size (fullback.jpg -> Large, fullsleeve.jpg -> Medium).
+// The uploaded file name picks the Tattoo Placement (fullsleeve.jpg -> Full Sleeve,
+// innerforearm.jpg -> Inner Forearm, behindtheear.jpg -> Behind The Ear ...).
+// The placement also limits the Side and picks the Size automatically.
+//
+// NEW: the Tattoo Placement dropdown is now filled with the COMPLETE body parts list
+// (Arms, Hands, Head & Face, Chest, Back, Abdomen & Waist, Legs, Feet) - see PLACEMENT_GROUPS.
+// Options already in your HTML (e.g. "Full Sleeve — ₱5,000") are re-used, so any price
+// text / value that clientdashboard.js depends on is kept.
 //
 // "Choose Design" from the gallery (photos.js) opens /clientdashboard?design=...&image=...
 // That design counts as the reference image, so any file name is accepted.
@@ -24,11 +29,53 @@ document.addEventListener('DOMContentLoaded', function () {
     var STEP = 30;
 
     // ====== SAVE SETTINGS (tugma sa server.js mo) ======
-    // POST /api/appointments  -> bookingRouter (multer: single("reference"))
     var SAVE_URL = '/api/appointments';
     var SAVE_METHOD = 'POST';
-    // 'formdata' = may kasamang image (tama ito, may multer ang server)
     var SAVE_AS = 'formdata';
+    // ========================================================
+
+    // ====== COMPLETE TATTOO PLACEMENT LIST ======
+    var PLACEMENT_GROUPS = [
+        { label: 'Arms', items: [
+            'Shoulder', 'Upper arm', 'Outer arm', 'Inner arm', 'Forearm', 'Inner forearm',
+            'Outer forearm', 'Bicep', 'Tricep', 'Elbow', 'Inner elbow', 'Outer elbow',
+            'Wrist', 'Inner wrist', 'Outer wrist', 'Full sleeve', 'Half sleeve',
+            'Quarter sleeve', 'Three-quarter sleeve', 'Wrap-around arm',
+            'Upper arm sleeve', 'Forearm sleeve'
+        ] },
+        { label: 'Hands', items: [
+            'Back of hand', 'Palm', 'Knuckles', 'Fingers', 'Thumb', 'Index finger',
+            'Middle finger', 'Ring finger', 'Little finger', 'Finger sides',
+            'Finger joints', 'Hand wrap-around'
+        ] },
+        { label: 'Head and Face', items: [
+            'Forehead', 'Temple', 'Side of head', 'Scalp', 'Behind the ear', 'Outer ear',
+            'Cheek', 'Jawline', 'Chin', 'Neck', 'Back of neck', 'Side of neck', 'Front of neck'
+        ] },
+        { label: 'Chest', items: [
+            'Upper chest', 'Center chest', 'Left chest', 'Right chest', 'Collarbone',
+            'Sternum', 'Under collarbone', 'Side chest', 'Rib cage', 'Under chest',
+            'Upper breast area'
+        ] },
+        { label: 'Back', items: [
+            'Upper back', 'Middle back', 'Lower back', 'Full back', 'Left shoulder blade',
+            'Right shoulder blade', 'Spine', 'Back of shoulders', 'Side back'
+        ] },
+        { label: 'Abdomen and Waist', items: [
+            'Upper abdomen', 'Lower abdomen', 'Center abdomen', 'Left abdomen',
+            'Right abdomen', 'Belly area', 'Waist', 'Side waist', 'Flank', 'Hip area'
+        ] },
+        { label: 'Legs', items: [
+            'Upper thigh', 'Front thigh', 'Inner thigh', 'Outer thigh', 'Back thigh',
+            'Quadriceps area', 'Hamstring area', 'Knee', 'Kneecap', 'Behind the knee',
+            'Shin', 'Calf', 'Outer calf', 'Inner calf', 'Back of calf', 'Full leg sleeve',
+            'Half leg sleeve', 'Wrap-around leg'
+        ] },
+        { label: 'Feet', items: [
+            'Ankle', 'Inner ankle', 'Outer ankle', 'Back of ankle', 'Top of foot',
+            'Side of foot', 'Sole of foot', 'Toes', 'Toe joints', 'Heel'
+        ] }
+    ];
     // ========================================================
 
     var form = document.getElementById('appointmentForm');
@@ -143,6 +190,55 @@ document.addEventListener('DOMContentLoaded', function () {
         return o.textContent.replace(/\s+\u2014.*$/, '').trim();
     }
 
+    // ---------- BUILD THE FULL PLACEMENT DROPDOWN ----------
+
+    function buildPlacementOptions() {
+        if (!placementSelect) { return; }
+
+        var current = placementSelect.value;
+        var existing = {};
+        var placeholder = null;
+        var otherOpt = null;
+
+        Array.prototype.slice.call(placementSelect.options).forEach(function (o) {
+            if (!o.value) { placeholder = o; return; }
+            if (o.value === 'Other') { otherOpt = o; return; }
+            existing[norm(o.value)] = o;
+        });
+
+        var used = {};
+        placementSelect.innerHTML = '';
+
+        placementSelect.appendChild(placeholder || new Option('Select placement', ''));
+
+        PLACEMENT_GROUPS.forEach(function (g) {
+            var og = document.createElement('optgroup');
+            og.label = g.label;
+
+            g.items.forEach(function (name) {
+                var key = norm(name);
+                if (used[key]) { return; }          // iwas duplicate
+                used[key] = true;
+                og.appendChild(existing[key] || new Option(name, name));
+            });
+
+            if (og.children.length) { placementSelect.appendChild(og); }
+        });
+
+        // Mga lumang option sa HTML mo na wala sa listahan (para hindi mawala)
+        var extras = Object.keys(existing).filter(function (k) { return !used[k]; });
+        if (extras.length) {
+            var more = document.createElement('optgroup');
+            more.label = 'More';
+            extras.forEach(function (k) { more.appendChild(existing[k]); });
+            placementSelect.appendChild(more);
+        }
+
+        placementSelect.appendChild(otherOpt || new Option('Other', 'Other'));
+
+        placementSelect.value = current;
+    }
+
     // "Other" is skipped: it needs a typed description, so it has no file name.
     function validPlacementNames() {
         var names = [];
@@ -155,7 +251,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // The placement name only has to be INSIDE the file name, so
-    // "fullsleeverightarm.jpg" -> Full Sleeve. The longest match wins.
+    // "fullsleeverightarm.jpg" -> Full Sleeve. The longest match wins
+    // (innerforearm.jpg -> Inner Forearm, not Forearm).
     function findPlacementOption(fileName) {
         var base = norm(fileName.replace(/\.[^.]+$/, ''));
         if (!base || !placementSelect) { return null; }
@@ -184,22 +281,35 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ---------- SIDE RULES (depende sa placement) ----------
 
+    // Center lang (nasa gitna ng katawan)
+    var CENTER_ONLY = [
+        'fullchest', 'centerchest', 'sternum', 'forehead', 'chin', 'scalp',
+        'backofneck', 'frontofneck', 'upperback', 'middleback', 'lowerback', 'fullback',
+        'spine', 'backofshoulders', 'upperabdomen', 'lowerabdomen', 'centerabdomen',
+        'bellyarea'
+    ];
+
     function getAllowedSides(placement) {
         var p = norm(placement);
         var all = ['left', 'right', 'center'];
 
         if (!p || p === 'other') { return all; }
-        if (p === 'fullchest') { return ['center']; }
+
+        if (CENTER_ONLY.indexOf(p) !== -1) { return ['center']; }
+
+        // Nakasulat na ang side sa pangalan (Left chest, Right shoulder blade, ...)
+        if (p.indexOf('left') === 0) { return ['left']; }
+        if (p.indexOf('right') === 0) { return ['right']; }
 
         // Left o Right lang
-        if (/sleeve|arm|wrist|hand|finger|shoulder|leg|thigh|calf|knee|ankle|foot|feet|rib|hip|ear|elbow/.test(p)) {
+        if (/sleeve|arm|bicep|tricep|elbow|wrist|hand|palm|knuckle|finger|thumb|shoulder|temple|sideofhead|ear|cheek|jawline|sideofneck|collarbone|sidechest|ribcage|sideback|sidewaist|flank|waist|hip|leg|thigh|quadricep|hamstring|knee|shin|calf|ankle|foot|heel|toe|sole/.test(p)) {
             return ['left', 'right'];
         }
 
-        // Center lang
-        if (/back|spine|stomach|abdomen|sternum/.test(p)) { return ['center']; }
+        // Center lang (iba pang back / tiyan)
+        if (/back|abdomen|belly/.test(p)) { return ['center']; }
 
-        return all;   // Chest, Neck, at iba pa
+        return all;   // Neck, Under chest, Upper breast area, at iba pa
     }
 
     function applySideRules() {
@@ -219,7 +329,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (forced) {
-            sideSelect.value = forced;             // automatic Center
+            sideSelect.value = forced;             // automatic Left / Right / Center
         } else if (before && allowed.indexOf(before.toLowerCase()) === -1) {
             sideSelect.value = '';                 // hindi pwede ang dating side
         }
@@ -236,13 +346,18 @@ document.addEventListener('DOMContentLoaded', function () {
         var p = norm(placement);
         if (!p || p === 'other') { return ''; }
 
+        // Large
         if (/fullback|backpiece|fullchest|fullleg/.test(p)) { return 'large'; }
 
-        if (/sleeve|back|chest|arm|shoulder|thigh|leg|calf|rib|stomach|abdomen|spine|hip/.test(p)) {
-            return 'medium';
+        // Small (chine-check bago ang medium para tama ang "back of neck", "back of hand")
+        if (/wrist|hand|palm|knuckle|finger|thumb|ankle|foot|heel|toe|sole|^outerear|^behindthear|elbow|knee|neck|sternum|collarbone|temple|forehead|cheek|jawline|chin/.test(p)) {
+            return 'small';
         }
 
-        if (/wrist|hand|finger|ankle|foot|feet|ear|neck|elbow|knee|sternum/.test(p)) { return 'small'; }
+        // Medium
+        if (/sleeve|back|chest|arm|shoulder|thigh|quadricep|hamstring|leg|calf|shin|rib|breast|stomach|abdomen|belly|spine|hip|waist|flank|scalp|sideofhead/.test(p)) {
+            return 'medium';
+        }
 
         return '';   // walang rule: ang client ang pipili
     }
@@ -301,7 +416,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 hasImage = !!designImage;   // kung may design na galing gallery, OK pa rin
                 setHint(designImage
                     ? 'Design selected from gallery.'
-                    : 'example.' + validPlacementNames().join(', '), !designImage);
+                    : 'File name must contain a placement, e.g. ' +
+                      validPlacementNames().slice(0, 4).join(', ') + ' ...', !designImage);
                 syncStyleCards();
                 return;
             }
@@ -501,7 +617,12 @@ document.addEventListener('DOMContentLoaded', function () {
             place = placementSelect.value === 'Other'
                 ? (placementOther && placementOther.value.trim() ? placementOther.value.trim() : 'Other')
                 : placementSelect.value;
-            if (sideSelect && sideSelect.value) { place = sideSelect.value + ' ' + place; }
+
+            // Huwag doblehin ang side ("Left chest" + "Left" -> "Left chest")
+            if (sideSelect && sideSelect.value &&
+                place.toLowerCase().indexOf(sideSelect.value.toLowerCase()) !== 0) {
+                place = sideSelect.value + ' ' + place;
+            }
         }
         setText('sumPlacement', place);
     }
@@ -900,6 +1021,9 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     // ---------- INIT ----------
+
+    // Fill the Tattoo Placement dropdown with the complete body parts list
+    buildPlacementOptions();
 
     // Galing sa "Choose Design" (photos.js): /clientdashboard?design=...&image=...
     try {
