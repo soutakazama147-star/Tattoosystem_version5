@@ -1,10 +1,10 @@
-/* public/css/stencil.css
+/* public/css/fxprint.css
    Lahat ng class ay may "st-" para hindi makaaway ang dashboard.css */
 
    .st-app {
     max-width: 1300px;
-    margin: 24px auto;
-    padding: 0 20px 40px;
+    margin: 16px auto;
+    padding: 0 20px 20px;
 }
 
 .st-header h1 {
@@ -13,16 +13,46 @@
 }
 
 .st-header p {
-    margin: 0 0 20px;
+    margin: 0 0 14px;
     opacity: .75;
 }
 
+/* Sakto sa taas ng screen ang buong layout, kaya walang scroll ang page.
+   Kung may sobra o kulang na espasyo, palitan ang 220px. */
 .st-layout {
     display: grid;
     grid-template-columns: 360px 1fr;
     gap: 20px;
-    align-items: start;
+    align-items: stretch;
+    height: calc(100vh - 220px);
+    min-height: 380px;
 }
+
+/* Kapag nasa loob ng modal (?embed=1): walang navbar, kaya mas malaki ang espasyo */
+html.embed .navbar {
+    display: none;
+}
+
+html.embed .st-app {
+    margin: 0 auto;
+}
+
+html.embed .st-layout {
+    height: calc(100vh - 150px);
+}
+
+/* ---------- KALIWA: ito lang ang may scroll bar ---------- */
+
+.st-tools {
+    height: 100%;
+    overflow-y: auto;
+    padding-right: 6px;
+    box-sizing: border-box;
+}
+
+.st-tools::-webkit-scrollbar { width: 8px; }
+.st-tools::-webkit-scrollbar-thumb { background: #c9ccd3; border-radius: 8px; }
+.st-tools::-webkit-scrollbar-thumb:hover { background: #c0392b; }
 
 /* ---------- Cards ---------- */
 
@@ -198,15 +228,18 @@
     cursor: pointer;
 }
 
-/* ---------- Preview ---------- */
+/* ---------- KANAN: Preview (nakapirmi, walang scroll) ---------- */
 
 .st-preview {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
     background: #fff;
     border-radius: 14px;
     padding: 16px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
-    position: sticky;
-    top: 16px;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
 .st-preview-head {
@@ -226,30 +259,33 @@
 }
 
 .st-paper-wrap {
+    flex: 1;
+    min-height: 0;
     display: flex;
     justify-content: center;
-    padding: 22px;
+    align-items: center;
+    padding: 14px;
     border-radius: 12px;
     background: #e6e8ec;
+    overflow: hidden;
+    box-sizing: border-box;
 }
 
+/* Ang ratio ay inilalagay ng fxprint.js (A4 / Short / Long) */
 .st-paper {
     position: relative;
-    width: 100%;
-    max-width: 520px;
-    aspect-ratio: 210 / 297;
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+    aspect-ratio: var(--paper-ratio, 210 / 297);
     background: #fff;
     box-shadow: 0 4px 18px rgba(0, 0, 0, .22);
     overflow: hidden;
 }
 
+/* Nakatago; ang mga picture ay may kani-kaniyang canvas na ginagawa ng JS */
 .st-canvas {
-    position: absolute;
-    top: 5%;
-    left: 50%;
-    transform: translateX(-50%);
     display: none;
-    height: auto;
 }
 
 .st-empty {
@@ -395,18 +431,26 @@
 
     #stPrintSheet img {
         display: block;
-        margin: 0.4in auto 0;
+        margin: 0;
     }
 }
 
 /* ---------- Mobile ---------- */
 
 @media (max-width: 900px) {
-    .st-layout {
+    .st-layout,
+    html.embed .st-layout {
         grid-template-columns: 1fr;
+        height: auto;
+    }
+
+    .st-tools {
+        height: auto;
+        overflow: visible;
+        padding-right: 0;
     }
 
     .st-preview {
-        position: static;
+        height: 75vh;
     }
 }

@@ -10,6 +10,9 @@
 // The placement also limits the Side (fullback.jpg -> Center, fullsleeve.jpg -> Left/Right)
 // and picks the Size (fullback.jpg -> Large, fullsleeve.jpg -> Medium).
 //
+// "Choose Design" from the gallery (photos.js) opens /clientdashboard?design=...&image=...
+// That design counts as the reference image, so any file name is accepted.
+//
 // SAVING: this file saves the booking by itself (see saveBooking below). No receipt popup.
 // Route: POST /api/appointments (server.js)
 
@@ -51,6 +54,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var imageHint = document.getElementById('imageHint');
 
     var hasImage = false;
+    var designImage = '';   // image URL galing sa "Choose Design"
     var saving = false;
     var justSaved = false;
     var lastSaved = null;
@@ -284,8 +288,8 @@ document.addEventListener('DOMContentLoaded', function () {
             var file = imageInput.files && imageInput.files[0];
 
             if (!file) {
-                hasImage = false;
-                setHint('', false);
+                hasImage = !!designImage;
+                setHint(designImage ? 'Design selected from gallery.' : '', false);
                 syncStyleCards();
                 return;
             }
@@ -294,12 +298,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (!match) {
                 imageInput.value = '';      // reject the file
-                hasImage = false;
-                setHint('example.' + validPlacementNames().join(', '), true);
+                hasImage = !!designImage;   // kung may design na galing gallery, OK pa rin
+                setHint(designImage
+                    ? 'Design selected from gallery.'
+                    : 'example.' + validPlacementNames().join(', '), !designImage);
                 syncStyleCards();
                 return;
             }
 
+            designImage = '';               // sariling upload na ang gagamitin
             hasImage = true;
             if (sideSelect) { sideSelect.value = ''; }   // burahin ang side ng lumang image
             placementSelect.value = match.value; // auto-select placement from file name
@@ -557,6 +564,8 @@ document.addEventListener('DOMContentLoaded', function () {
             fd.delete('reference');
             if (imageInput.files && imageInput.files[0]) {
                 fd.set('reference', imageInput.files[0]);
+            } else if (designImage && /^(https?:\/\/|\/)/i.test(designImage)) {
+                fd.set('referenceUrl', designImage);   // design galing gallery
             }
         }
 
@@ -692,6 +701,7 @@ document.addEventListener('DOMContentLoaded', function () {
             viewYear = n.year;
             viewMonth = n.month;
             hasImage = false;
+            designImage = '';
             lastSizedPlacement = '';
             setHint('', false);
             renderCalendar();
@@ -890,6 +900,32 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     // ---------- INIT ----------
+
+    // Galing sa "Choose Design" (photos.js): /clientdashboard?design=...&image=...
+    try {
+        var q = new URLSearchParams(window.location.search);
+        var chosenImage = q.get('image');
+        var chosenTitle = q.get('design');
+
+        if (chosenImage || chosenTitle) {
+            designImage = chosenImage || '(gallery)';
+            hasImage = true;                         // naka-approve na, kahit anong filename
+            setHint('Design selected: ' + (chosenTitle || 'from gallery'), false);
+
+            // Subukang ilagay ang image sa file input para ma-upload bilang "reference"
+            if (imageInput && chosenImage && /^(https?:\/\/|\/)/i.test(chosenImage)) {
+                fetch(chosenImage, { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.blob() : Promise.reject(); })
+                    .then(function (blob) {
+                        var name = decodeURIComponent(chosenImage.split('?')[0].split('/').pop() || 'design.jpg');
+                        var dt = new DataTransfer();
+                        dt.items.add(new File([blob], name, { type: blob.type || 'image/jpeg' }));
+                        imageInput.files = dt.files;   // walang 'change' event, kaya hindi nagva-validate
+                    })
+                    .catch(function () { /* referenceUrl na lang ang gagamitin */ });
+            }
+        }
+    } catch (err) { /* ignore */ }
 
     buildStyleCards();
     renderCalendar();

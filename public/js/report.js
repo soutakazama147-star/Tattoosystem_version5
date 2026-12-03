@@ -5,12 +5,13 @@
 //     GET /api/inventory   (para sa Inventory table at Total Items / In Stock / Low Stock / Out of Stock)
 //
 // "Reference Photos" nasa baba, katabi ng Client Records.
-// May kasama na ring Hamburger Menu (mobile).
+// May kasama na ring Hamburger Menu (mobile), Export (CSV) at Print.
 
 document.addEventListener('DOMContentLoaded', function () {
 
     var appointments = [];
     var clients = [];
+    var inventoryItems = [];
 
     // ====== CHANGE THESE IF NEEDED ======
     var INVENTORY_URL = '/api/inventory';
@@ -229,8 +230,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return isNaN(n) ? 0 : n;
     }
 
-    // BINAGO: unang valid na number (hindi null / "" / undefined) ang gagamitin.
-    // Dati, Number(null) = 0 kaya laging 0 ang level kapag walang laman.
+    // Unang valid na number (hindi null / "" / undefined) ang gagamitin.
     function lowLevelOf(item) {
         var candidates = [item.reorderLevel, item.minStock, item.lowStockLevel];
 
@@ -266,7 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
         out: 'Out of Stock'
     };
 
-    // BINAGO: 6 columns na (kasama ang Unit at Reorder Level)
+    // 6 columns (kasama ang Unit at Reorder Level)
     function renderInventoryTable(list) {
         if (!inventoryTable) {
             return;
@@ -297,6 +297,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderInventory(items) {
         var list = items || [];
+        inventoryItems = list;
+
         var inStock = 0;
         var low = 0;
         var out = 0;
@@ -400,7 +402,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setText('totalCompleted', s.completed || 0);
     }
 
-    // BINAGO: tinanggal ang Contact column (6 columns na lang)
+    // 6 columns (walang Contact column)
     function renderRecords() {
         if (!recordsTable) {
             return;
@@ -658,43 +660,70 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // ==================================================
+    // EXPORT (CSV) & PRINT
+    // ==================================================
+
+    function csvCell(value) {
+        var text = String(value === null || value === undefined ? '' : value);
+
+        // Iwas Excel formula injection
+        if (/^[=+\-@]/.test(text)) {
+            text = "'" + text;
+        }
+
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    function exportCsv() {
+        var rows = filtered();
+
+        var lines = [];
+
+        lines.push(['Client Name', 'Phone', 'Artist', 'Date', 'Time',
+                    'Tattoo Type', 'Payment', 'Status'].map(csvCell).join(','));
+
+        rows.forEach(function (a) {
+            lines.push([
+                a.clientName,
+                a.phone,
+                a.artist,
+                formatDate(a.date),
+                a.time,
+                a.tattooType,
+                a.payment || 'Unpaid',
+                a.status || 'Pending'
+            ].map(csvCell).join(','));
+        });
+
+        // \uFEFF = BOM para tama ang pagbasa ng Excel
+        var blob = new Blob(['\uFEFF' + lines.join('\r\n')], {
+            type: 'text/csv;charset=utf-8;'
+        });
+
+        var link = document.createElement('a');
+        var stamp = new Date().toISOString().slice(0, 10);
+
+        link.href = URL.createObjectURL(blob);
+        link.download = 'appointment-records-' + stamp + '.csv';
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+    }
+
+    var exportBtn = document.getElementById('exportBtn');
     var printBtn = document.getElementById('printBtn');
+
+    if (exportBtn) {
+        exportBtn.addEventListener('click', exportCsv);
+    }
 
     if (printBtn) {
         printBtn.addEventListener('click', function () {
             window.print();
-        });
-    }
-
-    // BINAGO: tinanggal ang Contact sa CSV export
-    var exportBtn = document.getElementById('exportBtn');
-
-    if (exportBtn) {
-        exportBtn.addEventListener('click', function () {
-            var header = ['Client', 'Date', 'Time', 'Tattoo Type', 'Payment', 'Status'];
-
-            var lines = [header].concat(filtered().map(function (a) {
-                return [
-                    a.clientName || '',
-                    formatDate(a.date),
-                    a.time || '',
-                    a.tattooType || '',
-                    a.payment || 'Unpaid',
-                    a.status || 'Pending'
-                ];
-            }));
-
-            var csv = lines.map(function (row) {
-                return row.map(function (cell) {
-                    return '"' + String(cell).replace(/"/g, '""') + '"';
-                }).join(',');
-            }).join('\n');
-
-            var link = document.createElement('a');
-            link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-            link.download = 'appointment-records.csv';
-            link.click();
-            URL.revokeObjectURL(link.href);
         });
     }
 

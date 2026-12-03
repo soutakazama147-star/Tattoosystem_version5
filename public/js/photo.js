@@ -1,15 +1,4 @@
 // photos.js
-// Photos Gallery - designs galing MongoDB.
-// Admin lang ang may upload at delete. Ang client ay pumipili lang ng design.
-//
-// QUICK FIX (404 images):
-//  - Ang eksaktong path na naka-save sa database ang unang sinusubukan,
-//    bago ang mga hula na folder (kaya kakaunti na ang 404 sa console).
-//  - Sinusuportahan na ang storage system (/api/storage/files/<storedName>).
-//  - Kapag walang gumana, ililista sa console kung anong mga URL ang sinubukan
-//    para madaling malaman kung aling file ang wala sa server.
-//  - Ang upload ay hindi na babagsak kapag HTML ang isinagot ng server.
-
 document.addEventListener('DOMContentLoaded', function () {
 
     var isAdmin = document.body.getAttribute('data-role') === 'admin';

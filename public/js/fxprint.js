@@ -1,15 +1,15 @@
-// public/js/stencil.js
+// public/js/fxprint.js
 document.addEventListener('DOMContentLoaded', function () {
 
     var MAX_SIDE = 1600;   // pinakamalaking side ng working image, sa pixels
     var EXPORT_DPI = 200;  // linaw ng print / download
     var MAX_LAYERS = 6;    // pinakamaraming picture sa isang papel
 
+    // A4, Short bond (Letter), Long bond (8.5 x 13)
     var PAPERS = {
-        A4: { w: 8.27, h: 11.69, css: 'A4' },
-        Letter: { w: 8.5, h: 11, css: 'letter' },
-        A5: { w: 5.83, h: 8.27, css: 'A5' },
-        '4x6': { w: 4, h: 6, css: '4in 6in' }
+        A4:     { w: 8.27, h: 11.69, css: '210mm 297mm', label: 'A4' },
+        Letter: { w: 8.5,  h: 11,    css: '8.5in 11in',  label: 'Short Bond' },
+        Long:   { w: 8.5,  h: 13,    css: '8.5in 13in',  label: 'Long Bond' }
     };
 
     // ---------- Elements ----------
@@ -568,7 +568,7 @@ document.addEventListener('DOMContentLoaded', function () {
         downloadBtn.disabled = !has;
 
         previewInfo.textContent = has
-            ? layers.length + (layers.length === 1 ? ' picture' : ' pictures') + ' on ' + paperSelect.value
+            ? layers.length + (layers.length === 1 ? ' picture' : ' pictures') + ' on ' + paper().label
             : '';
 
         fileName.textContent = has
@@ -1135,15 +1135,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
         renderLayer(l);
 
-        // Panimulang laki: 4 in ang lapad (3 in kapag hindi na ito ang una)
-        l.w = Math.min(layers.length ? 3 : 4, round(p.w - 1, 1));
+        // Panimulang laki: kasya laging sa loob ng papel (90% lang ng papel)
+        var maxW = p.w * 0.9;
+        var maxH = p.h * 0.9;
+
+        l.w = Math.min(layers.length ? 3 : 4, maxW);
         l.h = round(l.w * l.ratio, 2);
 
-        // Bahagyang nakasalansan para makita na may bago
-        var offset = layers.length * 0.5;
+        // Kapag mahaba ang picture, taas ang susundin
+        if (l.h > maxH) {
+            l.h = round(maxH, 2);
+            l.w = round(l.h / l.ratio, 2);
+        }
 
-        l.x = clampPos(0.5 + offset, l.w, p.w);
-        l.y = clampPos(0.5 + offset, l.h, p.h);
+        // Nasa gitna, bahagyang nakasalansan para makita na may bago
+        var offset = Math.min(layers.length * 0.4, 1.2);
+
+        l.x = clampPos((p.w - l.w) / 2 + offset, l.w, p.w);
+        l.y = clampPos((p.h - l.h) / 2 + offset, l.h, p.h);
 
         paperBox.appendChild(l.canvas);
         layers.push(l);
@@ -1387,9 +1396,28 @@ document.addEventListener('DOMContentLoaded', function () {
         updateNote();
     });
 
+    // Kapag nagpalit ng papel (A4 / Short / Long), liliitan ang picture na lalagpas
     paperSelect.addEventListener('change', function () {
+        var p = paper();
+
+        layers.forEach(function (l) {
+            var maxW = p.w * 0.95;
+            var maxH = p.h * 0.95;
+
+            if (l.w > maxW || l.h > maxH) {
+                var k = Math.min(maxW / l.w, maxH / l.h);
+
+                l.w = round(l.w * k, 2);
+                l.h = round(l.h * k, 2);
+            }
+        });
+
         layoutAll();
         updateUI();
+
+        if (selected) {
+            syncControls();
+        }
     });
 
     // ==================================================

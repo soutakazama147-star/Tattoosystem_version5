@@ -45,6 +45,11 @@
                 <h1>Reports &amp; Records</h1>
                 <p>Manage and review client appointment records and reports.</p>
             </div>
+
+            <div class="page-actions">
+                <button type="button" id="exportBtn" class="action-btn">Export</button>
+                <button type="button" id="printBtn" class="action-btn action-btn-primary">Print</button>
+            </div>
         </div>
 
 
@@ -134,7 +139,7 @@
                         </tr>
                     </thead>
 
-                    <!-- Rows are rendered from MongoDB by /js/reportInventory.js -->
+                    <!-- Rows are rendered from MongoDB by /js/report.js -->
                     <tbody id="inventoryTable"></tbody>
 
                 </table>
@@ -170,9 +175,6 @@
                         <option value="Completed">Completed</option>
                         <option value="Cancelled">Cancelled</option>
                     </select>
-
-                    <button type="button" id="exportBtn">Export CSV</button>
-                    <button type="button" id="printBtn">Print</button>
 
                 </div>
 
@@ -256,9 +258,8 @@
     </div>
 
 
+    <!-- Lahat ng code (inventory + hamburger) ay nasa report.js na -->
     <script src="/js/report.js"></script>
-    <script src="/js/reportInventory.js"></script>
-    <script src="/js/hamburger.js"></script>
 
 </body>
 </html>

@@ -8,7 +8,14 @@
     <link rel="stylesheet" href="/css/dashboard.css">
     <link rel="stylesheet" href="/css/fxprint.css">
 
-    <!-- Laki ng papel kapag nagpi-print (binabago ng stencil.js) -->
+    <!-- Kapag ?embed=1 (nasa modal), lagyan ng class para sa tamang taas -->
+    <script>
+        if (new URLSearchParams(window.location.search).get('embed') === '1') {
+            document.documentElement.classList.add('embed');
+        }
+    </script>
+
+    <!-- Laki ng papel kapag nagpi-print (binabago ng fxprint.js) -->
     <style id="stPageStyle">@page { size: A4; margin: 0; }</style>
 </head>
 
@@ -44,7 +51,7 @@
         <div class="st-layout">
 
             <!-- ==================================================
-                 TOOLS
+                 TOOLS (ito lang ang may scroll bar)
                  ================================================== -->
             <aside class="st-tools">
 
@@ -124,9 +131,8 @@
                         <label for="stPaper">Paper</label>
                         <select id="stPaper">
                             <option value="A4">A4 (8.27 x 11.69 in)</option>
-                            <option value="Letter">Letter (8.5 x 11 in)</option>
-                            <option value="A5">A5 (5.83 x 8.27 in)</option>
-                            <option value="4x6">4 x 6 in</option>
+                            <option value="Letter">Short Bond (8.5 x 11 in)</option>
+                            <option value="Long">Long Bond (8.5 x 13 in)</option>
                         </select>
                     </div>
 
@@ -150,7 +156,7 @@
 
 
             <!-- ==================================================
-                 PRINT PREVIEW
+                 PRINT PREVIEW (nakapirmi, walang scroll)
                  ================================================== -->
             <section class="st-preview">
 
