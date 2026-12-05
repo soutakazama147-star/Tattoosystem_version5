@@ -10,6 +10,9 @@ import mongoose from "mongoose";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ======================================================
 // MODEL - standalone, walang import sa models/
@@ -19,7 +22,11 @@ import fs from "fs";
 const appointmentSchema = new mongoose.Schema(
     {
         clientName: { type: String, required: true, trim: true },
-        phone: { type: String, required: true, trim: true },
+
+        // FIX: hindi na required - ang bookings galing server.js ay walang
+        // phone, kaya nag-e-error ang save() sa /details at /payment.
+        phone: { type: String, default: "", trim: true },
+
         artist: { type: String, required: true, trim: true },
         date: { type: Date, required: true },
         time: { type: String, required: true },
@@ -51,9 +58,10 @@ const appointmentSchema = new mongoose.Schema(
             default: "Pending"
         },
 
+        // FIX: idinagdag ang "Partial" (ginagamit ng server.js sa /:id/pay)
         payment: {
             type: String,
-            enum: ["Unpaid", "Cash", "GCash", "Paid"],
+            enum: ["Unpaid", "Cash", "GCash", "Partial", "Paid"],
             default: "Unpaid"
         }
     },
@@ -66,9 +74,11 @@ const Appointment =
 
 // ======================================================
 // UPLOAD
+// FIX: Storage/uploads na (katulad ng server.js), hindi na public/uploads.
+// Gumagamit ng __dirname kaya hindi nakadepende kung saan pinatakbo ang node.
 // ======================================================
 
-const uploadDir = path.join(process.cwd(), "public", "uploads");
+const uploadDir = path.join(__dirname, "..", "Storage", "uploads");
 
 fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -88,9 +98,27 @@ const upload = multer({
     }
 });
 
+// Ibinabalik ang multer errors bilang JSON (hindi HTML error page)
+function uploadReference(req, res, next) {
+    upload.single("reference")(req, res, function (error) {
+        if (!error) {
+            return next();
+        }
+
+        return res.status(400).json({
+            success: false,
+            message: error.code === "LIMIT_FILE_SIZE"
+                ? "Reference image is too large (max 5MB)."
+                : "Upload error: " + error.message
+        });
+    });
+}
+
 // ======================================================
 // AUTH
 // ======================================================
+
+const ADMIN_ROLES = ["admin", "owner"];
 
 function requireLogin(req, res, next) {
     if (!req.cookies || !req.cookies.userId) {
@@ -109,9 +137,10 @@ function requireLogin(req, res, next) {
     next();
 }
 
+// FIX: pati "owner" ay pwede na (dati "admin" lang)
 function requireAdmin(req, res, next) {
     requireLogin(req, res, function () {
-        if (req.user.role !== "admin") {
+        if (!ADMIN_ROLES.includes(req.user.role)) {
             return res.status(403).json({
                 success: false,
                 message: "Admins only."
@@ -398,11 +427,11 @@ router.put("/admin/:id/reschedule", requireAdmin, async (req, res) => {
 });
 
 // ======================================================
-// BAGO - palitan ang reference photo ng isang appointment
+// Palitan ang reference photo ng isang appointment
 // (galing sa pag-click ng picture sa Reference Photo modal)
 // ======================================================
 
-router.put("/admin/:id/reference", requireAdmin, upload.single("reference"), async (req, res) => {
+router.put("/admin/:id/reference", requireAdmin, uploadReference, async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
             return res.status(400).json({
@@ -556,7 +585,7 @@ router.get("/", requireLogin, async (req, res) => {
     }
 });
 
-router.post("/", requireLogin, upload.single("reference"), async (req, res) => {
+router.post("/", requireLogin, uploadReference, async (req, res) => {
     try {
         const clientName = (req.body.clientName || "").trim();
         const phone = (req.body.phone || "").trim();
@@ -566,7 +595,7 @@ router.post("/", requireLogin, upload.single("reference"), async (req, res) => {
         const tattooType = req.body.tattooType;
         const description = (req.body.description || "").trim();
 
-        if (!clientName || !phone || !artist || !date || !time || !tattooType) {
+        if (!clientName || !artist || !date || !time || !tattooType) {
             return res.status(400).json({
                 success: false,
                 message: "Please complete all required fields."
@@ -640,7 +669,6 @@ router.post("/", requireLogin, upload.single("reference"), async (req, res) => {
 
         // PAYMENT
         const paymentMethod = (req.body.paymentMethod || "").trim();
-
 
         if (paymentMethod && !VALID_PAYMENT_METHOD.includes(paymentMethod)) {
             return res.status(400).json({
