@@ -1097,6 +1097,65 @@ document.addEventListener('DOMContentLoaded', function () {
 
     injectPayStyles();
 
+    // ---------- PAYMENT RECORDED MODAL (pamalit sa alert) ----------
+
+    var payModalCss = document.createElement('style');
+    payModalCss.textContent =
+        '#payModal{position:fixed;inset:0;z-index:10001;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);padding:16px}' +
+        '#payModal.open{display:flex}' +
+        '#payModal .pm-box{background:#16161b;color:#f2f2f2;border:1px solid rgba(255,255,255,.12);border-radius:14px;max-width:400px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}' +
+        '#payModal h3{margin:0 0 8px;font-size:20px}' +
+        '#payModal .pm-text{margin:0;color:#b9b9c2;font-size:14px;line-height:1.5}' +
+        '#payModal .pm-ok{margin-top:20px;width:100%;padding:10px;border:0;border-radius:8px;background:#c0392b;color:#fff;font-size:14px;cursor:pointer}';
+    document.head.appendChild(payModalCss);
+
+    var payModal = document.createElement('div');
+    payModal.id = 'payModal';
+    payModal.setAttribute('role', 'dialog');
+    payModal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(payModal);
+
+    function closePayModal() {
+        payModal.classList.remove('open');
+    }
+
+    function showPaymentModal(balance) {
+        payModal.innerHTML = '';
+
+        var box = document.createElement('div');
+        box.className = 'pm-box';
+
+        var title = document.createElement('h3');
+        title.textContent = 'Payment Recorded';
+
+        var text = document.createElement('p');
+        text.className = 'pm-text';
+        text.textContent = 'Remaining balance: ' + formatPeso(balance) + '.';
+
+        var ok = document.createElement('button');
+        ok.type = 'button';
+        ok.className = 'pm-ok';
+        ok.textContent = 'OK';
+
+        box.appendChild(title);
+        box.appendChild(text);
+        box.appendChild(ok);
+        payModal.appendChild(box);
+        payModal.classList.add('open');
+    }
+
+    payModal.addEventListener('click', function (e) {
+        if (e.target === payModal || e.target.classList.contains('pm-ok')) {
+            closePayModal();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && payModal.classList.contains('open')) {
+            closePayModal();
+        }
+    });
+
     if (tableBody) {
         tableBody.addEventListener('click', function (event) {
             var button = event.target.closest
@@ -1149,8 +1208,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         return;
                     }
 
-                    alert('Payment recorded. Remaining balance: ' +
-                        formatPeso(data.appointment.balance) + '.');
+                    showPaymentModal(data.appointment.balance);
 
                     load();
                 })
