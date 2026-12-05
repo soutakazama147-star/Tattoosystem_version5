@@ -19,7 +19,6 @@ import appointmentRoutes from "./routes/appointmentRoutes.js";
 import inventoryRoutes from "./routes/inventoryRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import photoRoutes from "./routes/photoRoutes.js";
-import savedReportRoutes, { ensureReportsCollection } from "./routes/savedReportRoutes.js";
 import pageRoutes from "./routes/pageRoutes.js";
 import User from "./models/user.js";
 import Dashboard from "./models/dashboard.js";
@@ -865,7 +864,6 @@ app.use("/api/appointments/admin", reportRoutes);
 app.use("/api/appointments", bookingRouter);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/photos", photoRoutes);
-app.use("/api/saved-reports", savedReportRoutes);
 app.use("/", pageRoutes);
 
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "Totats";
@@ -1388,7 +1386,6 @@ const startServer = async () => {
     try {
         await connectDB();
         await initializeAdmin();
-        await ensureReportsCollection();
 
         app.listen(PORT, () => {
             console.log(
