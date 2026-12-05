@@ -1,6 +1,5 @@
-node_modules
-
+node_modules/
 .env
 .cookie-secret
-node_modules/
-storage/
+Storage/uploads/*
+public/uploads/*
