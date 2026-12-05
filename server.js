@@ -41,9 +41,6 @@ if (process.env.TRUST_PROXY) {
 
 // ======================================================
 // SECURITY HEADERS  (helmet)
-// Naka-off ang Content-Security-Policy dahil gumagamit ang mga EJS pages
-// ng inline scripts / CDN. Kapag handa ka nang mag-set ng sariling CSP,
-// tanggalin ang "contentSecurityPolicy: false".
 // ======================================================
 
 app.use(
@@ -55,12 +52,7 @@ app.use(
 );
 
 // ======================================================
-// SIGNED LOGIN COOKIES  (SECURITY FIX)
-// Dati plain cookies ang userId / role / username, kaya kahit sino ay
-// pwedeng palitan ang role ng "admin" sa browser DevTools. Ngayon ay
-// naka-sign ang mga ito gamit ang COOKIE_SECRET - kapag binago ng user,
-// hindi na valid at hindi siya makaka-login.
-//
+// SIGNED LOGIN COOKIES
 // Ilagay sa .env:   COOKIE_SECRET=isang-mahaba-at-random-na-text
 // ======================================================
 
@@ -80,9 +72,6 @@ app.use(cookieParser(COOKIE_SECRET));
 
 // ======================================================
 // NOSQL INJECTION GUARD  (express-mongo-sanitize)
-// Tinatanggal ang "$" at "." na keys (hal. { "username": { "$ne": null } })
-// sa body at params. Manual itong tinatawag (sanitize) para gumana kahit
-// Express 4 o Express 5.
 // ======================================================
 
 app.use((req, res, next) => {
@@ -98,9 +87,6 @@ app.use((req, res, next) => {
 });
 
 // Ang valid (signed) na cookies lang ang ilalagay sa req.cookies.
-// Kaya hindi na kailangang baguhin ang middleware/requireRole.js at ang
-// mga routes - gumagana pa rin sila gamit ang req.cookies.userId / role.
-// Ang pekeng (unsigned) na cookie ay binubura rito.
 const AUTH_COOKIES = ["userId", "username", "role"];
 
 app.use((req, res, next) => {
@@ -119,19 +105,15 @@ app.use((req, res, next) => {
     next();
 });
 
-// FIX: "index: false" para hindi maunahan ng public/index.html ang "/"
-// at ang landing page (views/landingpage.ejs) ang unang lalabas.
 app.use(express.static(path.join(__dirname, "public"), { index: false }));
 
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
 // ======================================================
-// RATE LIMITING + VALIDATION  (express-rate-limit / express-validator)
+// RATE LIMITING + VALIDATION
 // ======================================================
 
-// Max 10 na login attempts kada 15 minuto bawat IP.
-// Ang matagumpay na login ay hindi binibilang.
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 10,
@@ -144,7 +126,6 @@ const loginLimiter = rateLimit({
     }
 });
 
-// Max 10 na registration kada oras bawat IP.
 const registerLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     max: 10,
@@ -156,7 +137,6 @@ const registerLimiter = rateLimit({
     }
 });
 
-// Ibinabalik ang unang error sa parehong JSON format na ginagamit ng buong app.
 function handleValidation(req, res, next) {
     const errors = validationResult(req);
 
@@ -200,10 +180,7 @@ const registerValidation = [
 ];
 
 // ======================================================
-// ROLES  (NEW)
-// admin / owner  -> buong access (dashboard, users, inventory, etc.)
-// tattooartist   -> staff, may access ang dashboard
-// client         -> clientdashboard lang
+// ROLES
 // ======================================================
 
 const ADMIN_ROLES = ["admin", "owner"];
@@ -211,13 +188,8 @@ const STAFF_ROLES = ["admin", "owner", "tattooartist"];
 
 const isAdminRole = (role) => ADMIN_ROLES.includes(role);
 
-// FIX: dati admin lang ang napupunta sa /dashboard - kaya na-stuck sa
-// /clientdashboard ang owner at tattoo artist pagka-login.
 const homeFor = (role) => (STAFF_ROLES.includes(role) ? "/dashboard" : "/clientdashboard");
 
-// FIX: huwag i-cache ang landing / login / register. Kapag na-cache ng
-// browser ang landing page (galing sa Back button), "Log in" pa rin ang
-// lalabas kahit naka-login na. Sa no-store, laging bago ang lalabas.
 function noStore(req, res, next) {
     res.set("Cache-Control", "no-store");
     next();
@@ -285,14 +257,17 @@ const Booking =
     mongoose.models.Booking ||
     mongoose.model("Booking", bookingSchema, "appointments");
 
+// ======================================================
+// UPLOAD FOLDERS
+// Storage/uploads = ISANG folder para sa lahat ng upload
+// (reference photos ng client/admin at Photos Gallery).
+// ======================================================
+
 const bookingUploadDir = path.join(__dirname, "Storage", "uploads");
 
 fs.mkdirSync(bookingUploadDir, { recursive: true });
 
-// FIX: dito sine-save ang reference photos (Storage/uploads), pero "public"
-// lang ang naka-serve kaya 404 ang /uploads/xxx.jpg at blangko ang image sa
-// clientappointment. Ito ang nagse-serve ng mga larawan. Naka-serve pa rin
-// ang lumang public/uploads (nauuna ito sa itaas), kaya gumagana ang dalawa.
+// Nagse-serve ng /uploads/xxx.jpg galing sa Storage/uploads
 app.use("/uploads", express.static(bookingUploadDir));
 
 const bookingUpload = multer({
@@ -313,9 +288,8 @@ const bookingUpload = multer({
     }
 });
 
-// Binabawasan ng 1 ang bawat consumable (inks, needles, gloves, etc.)
-// kapag natapos ang appointment. Idempotent - hindi doble ang bawas dahil
-// sa inventoryConsumedAt flag.
+// Binabawasan ng 1 ang bawat consumable kapag natapos ang appointment.
+// Idempotent - hindi doble ang bawas dahil sa inventoryConsumedAt flag.
 function inventoryModel() {
     if (mongoose.models.Inventory) {
         return mongoose.models.Inventory;
@@ -343,9 +317,6 @@ async function consumeInventoryForAppointment(appointment) {
 
     const Inventory = inventoryModel();
 
-    // FIX: dati "consumePerAppointment: true" ang filter, pero walang ganoong
-    // field sa mga item (wala sa models/Inventory.js), kaya walang nababawasan.
-    // Ngayon, lahat ay nababawasan maliban sa mga naka-set na false.
     const result = await Inventory.updateMany(
         { consumePerAppointment: { $ne: false }, quantity: { $gt: 0 } },
         { $inc: { quantity: -1 } }
@@ -360,9 +331,15 @@ async function consumeInventoryForAppointment(appointment) {
     return { consumed, skipped: false };
 }
 
+// FIX: sine-sanitize na rin ang multipart body pagkatapos ng multer
+// (dahil walang laman ang req.body noong tumakbo ang unang sanitizer).
 function uploadReference(req, res, next) {
     bookingUpload.single("reference")(req, res, (error) => {
         if (!error) {
+            if (req.body) {
+                mongoSanitize.sanitize(req.body, { replaceWith: "_" });
+            }
+
             return next();
         }
 
@@ -378,8 +355,6 @@ function uploadReference(req, res, next) {
     });
 }
 
-// Sa development, ipinapakita ang tunay na dahilan ng error para
-// madaling malaman kung bakit hindi nagsa-save. Sa production, generic lang.
 function errorDetail(error) {
     if (process.env.NODE_ENV === "production") {
         return "";
@@ -402,9 +377,7 @@ const VALID_STATUS = [
 ];
 
 // Habang may appointment ang client na may ganitong status, hindi siya
-// pwedeng mag-book ulit - maghihintay muna siya sa aksyon ng admin /
-// tattoo artist (Confirm, Reschedule o Cancel).
-// Gusto mong harangin hanggang matapos ang appointment? Gawing:
+// pwedeng mag-book ulit. Para harangin hanggang matapos:
 //   ["Pending", "Confirmed", "Rescheduled"]
 const BLOCKING_STATUSES = ["Pending"];
 
@@ -453,8 +426,6 @@ async function findWaitingAppointment(userId) {
         .lean();
 }
 
-// Hinaharang ang bagong booking kung may naghihintay pa. Staff (admin / owner /
-// tattoo artist) ay hindi sakop nito.
 async function blockIfWaiting(req, res, next) {
     try {
         if (STAFF_ROLES.includes(req.user.role)) {
@@ -483,7 +454,6 @@ async function blockIfWaiting(req, res, next) {
     }
 }
 
-// Ginagamit ng clientdashboard: may naghihintay ba na appointment?
 bookingRouter.get("/pending", requireLoginCookie, async (req, res) => {
     try {
         const pending = await findWaitingAppointment(req.user.id);
@@ -692,8 +662,6 @@ bookingRouter.post(
     uploadReference,
     async (req, res) => {
         try {
-            // Tumatanggap ng ibang pangalan ng field; ang clientName ay
-            // babagsak sa username ng naka-login kung walang laman.
             const pick = (...keys) => {
                 for (const key of keys) {
                     const value = req.body[key];
@@ -715,7 +683,6 @@ bookingRouter.post(
 
             if (!clientName || !artist || !req.body.date ||
                 !time || !tattooType) {
-                // Sinasabi na kung aling field ang kulang
                 const missing = [];
 
                 if (!clientName) { missing.push("clientName"); }
@@ -868,14 +835,7 @@ bookingRouter.post(
 );
 
 // ======================================================
-// LANDING PAGE + LOGIN + REGISTER  (FIX)
-// Nasa itaas ito ng app.use("/", pageRoutes) para hindi maunahan.
-// - "/"  : landing page muna ang unang lalabas pagbukas ng website
-// - Login button (landing page): LAGING sa /login ang punta. Hindi
-//   na ito dumidiretso sa dashboard / clientdashboard kahit naka-login.
-//   Doon pa lang mag-lo-login, tapos ang POST /login ang magdedesisyon
-//   kung saan siya pupunta ayon sa role.
-// - noStore: para hindi ma-cache ang pahina at laging tama ang button.
+// LANDING PAGE + LOGIN + REGISTER
 // ======================================================
 
 app.get("/", noStore, (req, res) => {
@@ -889,8 +849,6 @@ app.get("/", noStore, (req, res) => {
     });
 });
 
-// FIX: dati may redirect dito papunta sa dashboard kapag may cookie na.
-// Tinanggal na - laging ipapakita ang login page.
 app.get("/login", noStore, (req, res) => {
     res.render("login");
 });
@@ -914,7 +872,6 @@ const initializeAdmin = async () => {
     try {
         const envPassword = process.env.ADMIN_PASSWORD;
 
-        // Hanapin muna ang "Totats"; kung wala, i-rename ang lumang "admin" account
         let admin = await User.findOne({
             username: ADMIN_USERNAME
         });
@@ -972,7 +929,6 @@ const initializeAdmin = async () => {
             }
 
             await admin.save();
-
         }
 
     } catch (error) {
@@ -1124,7 +1080,8 @@ app.get('/appointment', (req, res) => {
     res.render('appointment');
 });
 
-app.get("/inventory", (req, res) => {
+// FIX: may login check na (staff lang)
+app.get("/inventory", requireRoles(STAFF_ROLES), (req, res) => {
     res.render("inventory");
 });
 
@@ -1133,7 +1090,7 @@ app.get("/aboutus", (req, res) => {
 });
 
 app.get('/aboutpublic', (req, res) => {
-  res.render('aboutpublic'); // views/aboutpublic.ejs
+    res.render('aboutpublic'); // views/aboutpublic.ejs
 });
 
 // owner = admin-level, kaya "admin" ang ipinapasa para lumabas ang admin nav/upload
@@ -1143,7 +1100,7 @@ app.get("/photos", (req, res) => {
     res.render("photos", { role: isAdminRole(cookieRole) ? "admin" : cookieRole });
 });
 
-// NEW: User Management page (admin / owner lang)
+// User Management page (admin / owner lang)
 app.get("/users", requireRoles(ADMIN_ROLES), (req, res) => {
     res.render("users", {
         role: req.cookies.role,
@@ -1156,15 +1113,17 @@ app.get(["/fxprint", "/fxprint.ejs"], requireRoles(ADMIN_ROLES), (req, res) => {
     res.render("fxprint");
 });
 
-app.get("/reports", (req, res) => {
+// FIX: may login check na (staff lang)
+app.get("/reports", requireRoles(STAFF_ROLES), (req, res) => {
     res.render("report&records");
 });
 
-app.get("/report&records", (req, res) => {
+app.get("/report&records", requireRoles(STAFF_ROLES), (req, res) => {
     res.render("report&records");
 });
 
-app.get('/clientappointment', requireRoles(ADMIN_ROLES), (req, res) => {
+// FIX: STAFF_ROLES na para makapasok din ang tattoo artist
+app.get('/clientappointment', requireRoles(STAFF_ROLES), (req, res) => {
     res.render('clientappointment');
 });
 
@@ -1221,7 +1180,6 @@ app.post("/login", loginLimiter, loginValidation, async (req, res) => {
             });
         }
 
-        // signed: true -> hindi na mapepeke ang userId / role sa browser
         const cookieOptions = {
             httpOnly: true,
             signed: true,
@@ -1355,15 +1313,8 @@ app.post("/register", registerLimiter, registerValidation, async function(req, r
     }
 });
 
-// GET all appointments for admin
-app.get('/api/appointments/admin/all', requireRoles(ADMIN_ROLES), async (req, res) => {
-    try {
-        const appointments = await Booking.find({}).sort({ date: -1 }).lean();
-        res.json({ success: true, appointments: appointments });
-    } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
-    }
-});
+// (Tinanggal ang duplicate na GET /api/appointments/admin/all - sinasagot na
+// ito ng reportRoutes / appointmentRoutes sa itaas.)
 
 // ======================================================
 // OPEN IMAGE IN PHOTOSHOP / FXPRINT
@@ -1388,14 +1339,14 @@ app.post("/api/open-image", requireRoles(ADMIN_ROLES), (req, res) => {
         });
     }
 
-    // basename() blocks "../" tricks - only a plain file name is accepted,
-    // and only from public/uploads (bookingUploadDir).
+    // basename() blocks "../" tricks - only a plain file name is accepted.
     const fileName = path.basename(String((req.body && req.body.image) || ""));
 
     if (!/\.(jpg|jpeg|png|gif|webp|bmp|tif|tiff)$/i.test(fileName)) {
         return res.status(400).json({ error: "Not an image file." });
     }
 
+    // Storage/uploads lang ang pinagkukunan ng mga larawan.
     const filePath = path.join(bookingUploadDir, fileName);
 
     if (!fs.existsSync(filePath)) {
@@ -1403,7 +1354,6 @@ app.post("/api/open-image", requireRoles(ADMIN_ROLES), (req, res) => {
     }
 
     try {
-        // Added cwd to ensure portable apps load their plugins correctly
         const child = spawn(exe, [filePath], {
             detached: true,
             stdio: "ignore",
@@ -1412,8 +1362,6 @@ app.post("/api/open-image", requireRoles(ADMIN_ROLES), (req, res) => {
 
         child.on("error", (error) => {
             console.error("Spawn failed, trying fallback exec...", error);
-
-            // Fallback for stubborn portable apps that refuse to launch via spawn
             exec(`start "" "${exe}" "${filePath}"`, { cwd: path.dirname(exe) });
         });
 
@@ -1421,7 +1369,6 @@ app.post("/api/open-image", requireRoles(ADMIN_ROLES), (req, res) => {
 
     } catch (err) {
         console.error("Error launching app:", err);
-        // Fallback
         exec(`start "" "${exe}" "${filePath}"`, { cwd: path.dirname(exe) });
     }
 

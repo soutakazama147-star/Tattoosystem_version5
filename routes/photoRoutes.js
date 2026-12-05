@@ -1,25 +1,23 @@
-// routes/photoRoutes.js  (STANDALONE - kasama na ang model dito)
-//
-// Mounted in server.js as:
-//     app.use("/api/photos", photoRoutes);
-//
-// Public / client:
-//     GET    /api/photos                -> lahat ng photo (pwedeng ?category=gallery|design)
-// Admin lang:
-//     POST   /api/photos                -> upload (multipart: image, title, caption, category)
-//     DELETE /api/photos/:id            -> burahin ang photo
 
 import express from "express";
 import mongoose from "mongoose";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ======================================================
-// UPLOAD (public/uploads/photos)
+// UPLOAD (Storage/uploads)
+// Parehong folder ng appointment reference photos (server.js), kaya ang
+// "/uploads/<filename>" ay naseserbisyo ng server.js para sa admin at client.
 // ======================================================
 
-const uploadDir = path.join(process.cwd(), "public", "uploads", "photos");
+const uploadDir = path.join(__dirname, "..", "Storage", "uploads");
+
+// Lumang folder (para sa mga photo na na-upload bago ang pagbabago)
+const legacyPublicDir = path.join(__dirname, "..", "public");
 
 fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -38,6 +36,22 @@ const upload = multer({
         cb(null, /^image\//.test(file.mimetype));
     }
 });
+
+// Ibinabalik ang multer errors bilang JSON
+function uploadImage(req, res, next) {
+    upload.single("image")(req, res, function (error) {
+        if (!error) {
+            return next();
+        }
+
+        return res.status(400).json({
+            success: false,
+            message: error.code === "LIMIT_FILE_SIZE"
+                ? "Image is too large (max 5MB)."
+                : "Upload error: " + error.message
+        });
+    });
+}
 
 // ======================================================
 // MODEL
@@ -87,6 +101,9 @@ const router = express.Router();
 // AUTH
 // ======================================================
 
+const ADMIN_ROLES = ["admin", "owner"];
+
+// FIX: pati "owner" ay pwede na (dati "admin" lang)
 function requireAdmin(req, res, next) {
     if (!req.cookies || !req.cookies.userId) {
         return res.status(401).json({
@@ -95,7 +112,7 @@ function requireAdmin(req, res, next) {
         });
     }
 
-    if (req.cookies.role !== "admin") {
+    if (!ADMIN_ROLES.includes(req.cookies.role)) {
         return res.status(403).json({
             success: false,
             message: "Admins only."
@@ -137,7 +154,7 @@ router.get("/", async (req, res) => {
 // UPLOAD - admin lang
 // ======================================================
 
-router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
+router.post("/", requireAdmin, uploadImage, async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({
@@ -149,6 +166,9 @@ router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
         const title = (req.body.title || "").trim();
 
         if (!title) {
+            // Burahin ang na-upload na file kung kulang ang title
+            fs.unlink(req.file.path, function () {});
+
             return res.status(400).json({
                 success: false,
                 message: "Title is required."
@@ -161,7 +181,8 @@ router.post("/", requireAdmin, upload.single("image"), async (req, res) => {
             title,
             caption: (req.body.caption || "").trim(),
             category,
-            image: "/uploads/photos/" + req.file.filename,
+            // Storage/uploads -> naseserbisyo bilang /uploads/<filename>
+            image: "/uploads/" + req.file.filename,
             uploadedBy: req.cookies.username || "admin"
         });
 
@@ -198,12 +219,18 @@ router.delete("/:id", requireAdmin, async (req, res) => {
             });
         }
 
-        // Burahin din ang file sa disk
-        const filePath = path.join(process.cwd(), "public", photo.image);
+        // Burahin din ang file sa disk. Tinitingnan ang bagong folder
+        // (Storage/uploads) at ang lumang public/uploads/photos.
+        const fileName = path.basename(String(photo.image || ""));
 
-        fs.unlink(filePath, function () {
-            // walang gagawin kung wala na ang file
-        });
+        if (fileName) {
+            fs.unlink(path.join(uploadDir, fileName), function () {});
+
+            fs.unlink(
+                path.join(legacyPublicDir, "uploads", "photos", fileName),
+                function () {}
+            );
+        }
 
         return res.json({ success: true });
 
