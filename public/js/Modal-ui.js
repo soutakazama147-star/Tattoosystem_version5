@@ -106,6 +106,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var justSaved = false;
     var lastSaved = null;
     var WAIT_FLAG = 'totsShowWaiting';
+    var bookedDates = {};   // { 'YYYY-MM-DD': true } - may appointment na
+    var DATE_TAKEN_MSG = 'There is already an appointment scheduled on this date. Please choose another date.';
     var LOCK_MSG = 'Mag-insert muna ng reference image (hal. fullsleeve.jpg) bago pumili ng style.';
 
     // ---------- helpers ----------
@@ -164,12 +166,72 @@ document.addEventListener('DOMContentLoaded', function () {
         ':where(.cal-day){padding:6px 0;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer}' +
         ':where(.cal-day.selected){background:#c0392b;color:#fff;border-color:#c0392b}' +
         ':where(.cal-day:disabled){opacity:.35;cursor:not-allowed}' +
+        ':where(.cal-day.booked){background:#f0f0f0;color:#999;text-decoration:line-through}' +
         ':where(.time-grid){display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}' +
         ':where(.time-chip){padding:6px 0;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px}' +
         ':where(.time-chip.selected){background:#c0392b;color:#fff;border-color:#c0392b}' +
         ':where(.time-chip:disabled){opacity:.35;cursor:not-allowed}' +
         '.native-proxy{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}';
     document.head.appendChild(css);
+
+    // ---------- "DATE NOT AVAILABLE" MODAL (pamalit sa alert) ----------
+
+    var dateModalCss = document.createElement('style');
+    dateModalCss.textContent =
+        '#dateTakenModal{position:fixed;inset:0;z-index:10001;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);padding:16px}' +
+        '#dateTakenModal.open{display:flex}' +
+        '#dateTakenModal .dt-box{background:#16161b;color:#f2f2f2;border:1px solid rgba(255,255,255,.12);border-radius:14px;max-width:400px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}' +
+        '#dateTakenModal h3{margin:0 0 8px;font-size:20px}' +
+        '#dateTakenModal .dt-text{margin:0;color:#b9b9c2;font-size:14px;line-height:1.5}' +
+        '#dateTakenModal .dt-ok{margin-top:20px;width:100%;padding:10px;border:0;border-radius:8px;background:#c0392b;color:#fff;font-size:14px;cursor:pointer}';
+    document.head.appendChild(dateModalCss);
+
+    var dateTakenModal = document.createElement('div');
+    dateTakenModal.id = 'dateTakenModal';
+    dateTakenModal.setAttribute('role', 'dialog');
+    dateTakenModal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dateTakenModal);
+
+    function closeDateTaken() {
+        dateTakenModal.classList.remove('open');
+    }
+
+    function showDateTaken() {
+        dateTakenModal.innerHTML = '';
+
+        var box = document.createElement('div');
+        box.className = 'dt-box';
+
+        var title = document.createElement('h3');
+        title.textContent = 'Date Not Available';
+
+        var text = document.createElement('p');
+        text.className = 'dt-text';
+        text.textContent = DATE_TAKEN_MSG;
+
+        var ok = document.createElement('button');
+        ok.type = 'button';
+        ok.className = 'dt-ok';
+        ok.textContent = 'Choose Another Date';
+
+        box.appendChild(title);
+        box.appendChild(text);
+        box.appendChild(ok);
+        dateTakenModal.appendChild(box);
+        dateTakenModal.classList.add('open');
+    }
+
+    dateTakenModal.addEventListener('click', function (e) {
+        if (e.target === dateTakenModal || e.target.classList.contains('dt-ok')) {
+            closeDateTaken();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && dateTakenModal.classList.contains('open')) {
+            closeDateTaken();
+        }
+    });
 
     // The real fields are hidden behind the cards/calendar/chips, so the browser
     // cannot focus them for its own "required" popup. We validate in JS instead.
@@ -517,8 +579,12 @@ document.addEventListener('DOMContentLoaded', function () {
             var past = value < today;
             var selected = dateInput && dateInput.value === value;
 
+            var booked = !past && bookedDates[value] === true;
+
             html += '<button type="button" class="cal-day' + (selected ? ' selected' : '') +
-                '" data-date="' + value + '"' + (past ? ' disabled' : '') + '>' + d + '</button>';
+                (booked ? ' booked' : '') +
+                '" data-date="' + value + '"' + (past ? ' disabled' : '') +
+                (booked ? ' title="Already booked"' : '') + '>' + d + '</button>';
         }
 
         calGrid.innerHTML = html;
@@ -535,6 +601,13 @@ document.addEventListener('DOMContentLoaded', function () {
         calGrid.addEventListener('click', function (e) {
             var btn = e.target.closest('.cal-day');
             if (!btn || btn.disabled || !dateInput) { return; }
+
+            // May appointment na sa petsang ito -> alert, hindi pipiliin
+            if (bookedDates[btn.getAttribute('data-date')] === true) {
+                showDateTaken();
+                return;
+            }
+
             dateInput.value = btn.getAttribute('data-date');
             fire(dateInput);
             renderCalendar();
@@ -557,6 +630,46 @@ document.addEventListener('DOMContentLoaded', function () {
             if (viewMonth > 11) { viewMonth = 0; viewYear++; }
             renderCalendar();
         });
+    }
+
+    // Isinasalpak ang listahan ng petsang may appointment na
+    function applyBookedDates(days) {
+        bookedDates = {};
+        days.forEach(function (day) { bookedDates[day] = true; });
+
+        // Kung ang napiling petsa ay kinuha na pala, alisin
+        if (dateInput && dateInput.value && bookedDates[dateInput.value]) {
+            dateInput.value = '';
+            fire(dateInput);
+            renderTimes();
+            updateSummary();
+        }
+
+        renderCalendar();
+    }
+
+    // 1) /api/appointments/booked-dates  (lahat ng client - kailangan ang bagong server.js)
+    // 2) kung wala pa iyon, /api/appointments (sarili mong appointments, hindi Cancelled)
+    function loadBookedDates() {
+        return fetch('/api/appointments/booked-dates', { credentials: 'same-origin' })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (d) {
+                if (d && d.success && Array.isArray(d.dates)) {
+                    applyBookedDates(d.dates);
+                    return;
+                }
+
+                return fetch('/api/appointments', { credentials: 'same-origin' })
+                    .then(function (res) { return res.ok ? res.json() : null; })
+                    .then(function (own) {
+                        if (!own || !Array.isArray(own.appointments)) { return; }
+
+                        applyBookedDates(own.appointments
+                            .filter(function (a) { return a.status !== 'Cancelled' && a.date; })
+                            .map(function (a) { return String(a.date).slice(0, 10); }));
+                    });
+            })
+            .catch(function () { /* ang server pa rin ang magba-block */ });
     }
 
     // ---------- TIME CHIPS (8:00 AM - 5:00 PM, Philippine Time) ----------
@@ -773,6 +886,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
+            // May nakauna na sa petsang ito (hal. nag-book ang iba habang bukas ang form)
+            if (err && err.status === 409 && err.data && err.data.code === 'DATE_TAKEN') {
+                if (dateInput && dateInput.value) {
+                    bookedDates[dateInput.value] = true;
+                    dateInput.value = '';
+                    fire(dateInput);
+                }
+                renderCalendar();
+                renderTimes();
+                updateSummary();
+                showDateTaken();
+                return;
+            }
+
             console.error('Save failed:', err);
             alert(err.message && err.message.indexOf('Hindi na-save') === 0
                 ? err.message
@@ -800,12 +927,18 @@ document.addEventListener('DOMContentLoaded', function () {
             problem = 'Please choose a tattoo style.';
         } else if (!dateInput || !dateInput.value) {
             problem = 'Please select a date on the calendar.';
+        } else if (bookedDates[dateInput.value] === true) {
+            problem = DATE_TAKEN_MSG;
         } else if (!timeInput || !timeInput.value) {
             problem = 'Please select a time.';
         }
 
         if (problem) {
-            alert(problem);
+            if (problem === DATE_TAKEN_MSG) {
+                showDateTaken();
+            } else {
+                alert(problem);
+            }
             return;
         }
 
@@ -997,6 +1130,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (m) { m.style.display = 'flex'; }
         }
 
+        loadBookedDates();   // i-refresh ang mga petsang may appointment na
+
         // so "today" and passed times are fresh
         var n = phNow();
         viewYear = n.year;
@@ -1055,6 +1190,7 @@ document.addEventListener('DOMContentLoaded', function () {
     renderCalendar();
     renderTimes();
     sync();
+    loadBookedDates();
 
     // After the page reloaded following a new booking, show the waiting modal again
     try {

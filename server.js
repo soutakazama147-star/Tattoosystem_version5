@@ -24,7 +24,7 @@ import User from "./models/user.js";
 import Dashboard from "./models/dashboard.js";
 import bcrypt from "bcryptjs";
 import requireRole from "./middleware/requireRole.js";
-import { imageUpload, uploadsRouter } from "./lib/imageStore.js";
+import { imageUpload, uploadsRouter, removeImage } from "./lib/imageStore.js";
 
 dotenv.config();
 
@@ -441,6 +441,35 @@ async function blockIfWaiting(req, res, next) {
     }
 }
 
+// Mga petsa na may appointment na (hindi kasama ang Cancelled).
+// Petsa lang ang ibinabalik - walang personal na detalye ng ibang client.
+const DATE_TAKEN_MESSAGE =
+    "There is already an appointment scheduled on this date. Please choose another date.";
+
+bookingRouter.get("/booked-dates", requireLoginCookie, async (req, res) => {
+    try {
+        const since = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+
+        const rows = await Booking
+            .find({ status: { $ne: "Cancelled" }, date: { $gte: since } })
+            .select("date")
+            .lean();
+
+        const dates = Array.from(new Set(
+            rows.map((row) => new Date(row.date).toISOString().slice(0, 10))
+        ));
+
+        return res.json({ success: true, dates });
+
+    } catch (error) {
+        console.error("GET /api/appointments/booked-dates", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to load booked dates." + errorDetail(error)
+        });
+    }
+});
+
 bookingRouter.get("/pending", requireLoginCookie, async (req, res) => {
     try {
         const pending = await findWaitingAppointment(req.user.id);
@@ -692,6 +721,33 @@ bookingRouter.post(
                     success: false,
                     message: "Invalid appointment date."
                 });
+            }
+
+            // Isang appointment lang bawat petsa (maliban sa Cancelled).
+            if (!STAFF_ROLES.includes(req.user.role)) {
+                const dayStart = new Date(parsedDate);
+                dayStart.setUTCHours(0, 0, 0, 0);
+                const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+                const taken = await Booking
+                    .findOne({
+                        date: { $gte: dayStart, $lt: dayEnd },
+                        status: { $ne: "Cancelled" }
+                    })
+                    .select("_id")
+                    .lean();
+
+                if (taken) {
+                    if (req.file) {
+                        await removeImage(req.file.filename);
+                    }
+
+                    return res.status(409).json({
+                        success: false,
+                        code: "DATE_TAKEN",
+                        message: DATE_TAKEN_MESSAGE
+                    });
+                }
             }
 
             const tattooSize = FIXED_SIZE_BY_TYPE[tattooType] ||
