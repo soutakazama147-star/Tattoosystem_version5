@@ -1,41 +1,9 @@
-
 import express from "express";
 import mongoose from "mongoose";
-import multer from "multer";
-import path from "path";
-import fs from "fs";
-import { fileURLToPath } from "url";
+import { imageUpload, removeImage } from "../lib/imageStore.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// ======================================================
-// UPLOAD (Storage/uploads)
-// Parehong folder ng appointment reference photos (server.js), kaya ang
-// "/uploads/<filename>" ay naseserbisyo ng server.js para sa admin at client.
-// ======================================================
-
-const uploadDir = path.join(__dirname, "..", "Storage", "uploads");
-
-// Lumang folder (para sa mga photo na na-upload bago ang pagbabago)
-const legacyPublicDir = path.join(__dirname, "..", "public");
-
-fs.mkdirSync(uploadDir, { recursive: true });
-
-const upload = multer({
-    storage: multer.diskStorage({
-        destination: function (req, file, cb) {
-            cb(null, uploadDir);
-        },
-        filename: function (req, file, cb) {
-            const unique = Date.now() + "-" + Math.round(Math.random() * 1e9);
-            cb(null, unique + path.extname(file.originalname).toLowerCase());
-        }
-    }),
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: function (req, file, cb) {
-        cb(null, /^image\//.test(file.mimetype));
-    }
-});
+// Larawan ay iniimbak sa MongoDB (lib/imageStore.js), kaya hindi nawawala sa Render.
+const upload = imageUpload;
 
 // Ibinabalik ang multer errors bilang JSON
 function uploadImage(req, res, next) {
@@ -167,7 +135,7 @@ router.post("/", requireAdmin, uploadImage, async (req, res) => {
 
         if (!title) {
             // Burahin ang na-upload na file kung kulang ang title
-            fs.unlink(req.file.path, function () {});
+            await removeImage(req.file.filename);
 
             return res.status(400).json({
                 success: false,
@@ -219,18 +187,8 @@ router.delete("/:id", requireAdmin, async (req, res) => {
             });
         }
 
-        // Burahin din ang file sa disk. Tinitingnan ang bagong folder
-        // (Storage/uploads) at ang lumang public/uploads/photos.
-        const fileName = path.basename(String(photo.image || ""));
-
-        if (fileName) {
-            fs.unlink(path.join(uploadDir, fileName), function () {});
-
-            fs.unlink(
-                path.join(legacyPublicDir, "uploads", "photos", fileName),
-                function () {}
-            );
-        }
+        // Burahin din ang larawan sa database (at wala nang natitira sa disk).
+        await removeImage(photo.image);
 
         return res.json({ success: true });
 

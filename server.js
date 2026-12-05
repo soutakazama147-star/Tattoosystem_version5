@@ -24,6 +24,7 @@ import User from "./models/user.js";
 import Dashboard from "./models/dashboard.js";
 import bcrypt from "bcryptjs";
 import requireRole from "./middleware/requireRole.js";
+import { imageUpload, uploadsRouter } from "./lib/imageStore.js";
 
 dotenv.config();
 
@@ -268,25 +269,11 @@ const bookingUploadDir = path.join(__dirname, "Storage", "uploads");
 fs.mkdirSync(bookingUploadDir, { recursive: true });
 
 // Nagse-serve ng /uploads/xxx.jpg galing sa Storage/uploads
-app.use("/uploads", express.static(bookingUploadDir));
+// Una: MongoDB (permanente). Kapag wala doon, lumang folder (express.static).
+app.use("/uploads", uploadsRouter, express.static(bookingUploadDir));
 
-const bookingUpload = multer({
-    storage: multer.diskStorage({
-        destination: (req, file, cb) => cb(null, bookingUploadDir),
-        filename: (req, file, cb) => {
-            const unique = Date.now() + "-" + Math.round(Math.random() * 1e9);
-            cb(null, unique + path.extname(file.originalname).toLowerCase());
-        }
-    }),
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (req, file, cb) => {
-        if (/^image\//.test(file.mimetype)) {
-            return cb(null, true);
-        }
-
-        cb(new Error("Only image files are allowed."));
-    }
-});
+// Larawan ay iniimbak sa MongoDB (lib/imageStore.js) para hindi mawala sa Render.
+const bookingUpload = imageUpload;
 
 // Binabawasan ng 1 ang bawat consumable kapag natapos ang appointment.
 // Idempotent - hindi doble ang bawas dahil sa inventoryConsumedAt flag.

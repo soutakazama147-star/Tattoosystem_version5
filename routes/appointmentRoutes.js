@@ -1,15 +1,8 @@
 // routes/appointmentRoutes.js
-//
-// Mounted sa server.js:
-//     app.use("/api/appointments", appointmentRoutes);
-//
-// Kailangan: npm install multer
 
 import express from "express";
 import mongoose from "mongoose";
-import multer from "multer";
-import path from "path";
-import fs from "fs";
+import { imageUpload } from "../lib/imageStore.js";
 
 // ======================================================
 // MODEL - standalone, walang import sa models/
@@ -68,25 +61,8 @@ const Appointment =
 // UPLOAD
 // ======================================================
 
-const uploadDir = path.join(process.cwd(), "public", "uploads");
-
-fs.mkdirSync(uploadDir, { recursive: true });
-
-const upload = multer({
-    storage: multer.diskStorage({
-        destination: function (req, file, cb) {
-            cb(null, uploadDir);
-        },
-        filename: function (req, file, cb) {
-            const unique = Date.now() + "-" + Math.round(Math.random() * 1e9);
-            cb(null, unique + path.extname(file.originalname).toLowerCase());
-        }
-    }),
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: function (req, file, cb) {
-        cb(null, /^image\//.test(file.mimetype));
-    }
-});
+// Larawan ay iniimbak sa MongoDB (lib/imageStore.js), hindi sa disk.
+const upload = imageUpload;
 
 // ======================================================
 // AUTH

@@ -10,7 +10,7 @@ import crypto from "crypto";
 import multer from "multer";
 import mongoose from "mongoose";
 import { fileURLToPath } from "url";
-import StorageFile from "../models/storageModel.js";
+import StorageFile from "../models/storage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
