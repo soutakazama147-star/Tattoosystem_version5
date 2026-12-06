@@ -524,6 +524,87 @@ img{height:auto}
   }
 }
 
+/* ===== Styles lightbox ===== */
+.style-card { cursor: pointer; }
+.style-card:focus-visible { outline: 2px solid #e8334a; outline-offset: 3px; }
+
+body.lb-lock { overflow: hidden; }
+
+.lb {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 56px 12px 24px;
+  background: rgba(0, 0, 0, 0.92);
+}
+.lb[hidden] { display: none; }
+
+.lb-fig {
+  margin: 0;
+  max-width: min(900px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lb-img {
+  max-width: 100%;
+  max-height: calc(100vh - 170px);
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+.lb-cap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #fff;
+  text-align: center;
+}
+.lb-name { font-size: 1.1rem; }
+.lb-desc { font-size: 0.9rem; color: #cfcfcf; }
+
+.lb-close,
+.lb-nav {
+  border: 0;
+  cursor: pointer;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background 0.15s ease;
+}
+.lb-close:hover,
+.lb-nav:hover { background: #e8334a; }
+
+.lb-close {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 28px;
+  line-height: 1;
+}
+.lb-nav {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 18px;
+}
+
+@media (max-width: 600px) {
+  .lb { gap: 6px; padding-left: 6px; padding-right: 6px; }
+  .lb-nav { width: 36px; height: 36px; font-size: 14px; }
+}
+
 /* Maliit na phone */
 @media (max-width:520px){
   .brand{font-size:1rem}

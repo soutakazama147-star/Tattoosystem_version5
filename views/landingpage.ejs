@@ -67,11 +67,7 @@
         <h1>Affordable Quality <span>Tattoo</span></h1>
         <p class="lede">Clean work, fair prices and a free aftercare ointment with every tattoo. Book online in a few minutes.</p>
         <div class="hero-actions">
-          <% if (isLoggedIn) { %>
-            <a class="btn btn-primary btn-lg" href="<%= accountUrl %>">Go to dashboard</a>
-          <% } else { %>
-            <a class="btn btn-primary btn-lg" href="/register">Get started</a>
-          <% } %>
+          <a class="btn btn-primary btn-lg" href="/register">Get started</a>
           <a class="btn btn-ghost btn-lg" href="#pricing">See prices</a>
         </div>
       </div>
@@ -100,23 +96,32 @@
       <h2 class="section-title">Tattoo styles</h2>
       <p class="section-sub">Pick a style to see our work.</p>
 
+      <!-- Click a card = bubukas ang lightbox (styles-lightbox.js) -->
       <div class="style-grid">
-        <div class="style-card" style="--img:url('/images/Japanese2.jpg')">
+        <div class="style-card" style="--img:url('/images/Japanese2.jpg')"
+             data-src="/images/Japanese2.jpg" tabindex="0" role="button"
+             aria-label="View Japanese tattoo photo">
           <span class="style-name">Japanese</span>
           <span class="style-desc">Bold color, dragons, waves and koi.</span>
         </div>
 
-        <div class="style-card tribal-card" style="--img:url('/images/Tribal2.jpg')">
+        <div class="style-card tribal-card" style="--img:url('/images/Tribal2.jpg')"
+             data-src="/images/Tribal2.jpg" tabindex="0" role="button"
+             aria-label="View Tribal tattoo photo">
           <span class="style-name">Tribal</span>
           <span class="style-desc">Bold black patterns and sharp, flowing shapes.</span>
         </div>
 
-        <div class="style-card" style="--img:url('/images/Anime2.jpg')">
+        <div class="style-card" style="--img:url('/images/Anime2.jpg')"
+             data-src="/images/Anime2.jpg" tabindex="0" role="button"
+             aria-label="View Anime tattoo photo">
           <span class="style-name">Anime</span>
           <span class="style-desc">Your favorite characters and scenes in ink.</span>
         </div>
 
-        <div class="style-card" style="--img:url('/images/Realism.jpg')">
+        <div class="style-card" style="--img:url('/images/Realism.jpg')"
+             data-src="/images/Realism.jpg" tabindex="0" role="button"
+             aria-label="View Realism tattoo photo">
           <span class="style-name">Realism</span>
           <span class="style-desc">Lifelike portraits and photographic details.</span>
         </div>
@@ -319,5 +324,8 @@
       syncLayout();
     });
   </script>
+  <script src="/js/landingpage.js"></script>
+  <!-- Styles lightbox (hiwalay na file; hindi ito ang landingpage.js) -->
+  <script src="/js/styles-lightbox.js"></script>
 </body>
 </html>
