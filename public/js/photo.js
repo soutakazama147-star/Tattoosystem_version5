@@ -3,8 +3,33 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var isAdmin = document.body.getAttribute('data-role') === 'admin';
 
+    // Tattoo Designs section
     var designGrid = document.getElementById('designGrid');
     var noDesigns = document.getElementById('noDesigns');
+
+    // Client Photos section
+    var clientGrid = document.getElementById('clientGrid');
+    var noClients = document.getElementById('noClientPhotos') || document.getElementById('noClients');
+
+    // Kung walang id sa photos.ejs, hanapin ang "No client photos yet" at gumawa ng grid doon
+    if (!clientGrid) {
+        var emptyEl = null;
+
+        document.querySelectorAll('p, div, span').forEach(function (el) {
+            if (!emptyEl && el.children.length === 0 &&
+                /no client photos yet/i.test(el.textContent)) {
+                emptyEl = el;
+            }
+        });
+
+        if (emptyEl) {
+            noClients = emptyEl;
+            clientGrid = document.createElement('div');
+            clientGrid.id = 'clientGrid';
+            clientGrid.className = designGrid ? designGrid.className : 'design-grid';
+            emptyEl.parentNode.insertBefore(clientGrid, emptyEl);
+        }
+    }
 
     var uploadSection = document.getElementById('uploadSection');
     var uploadForm = document.getElementById('uploadForm');
@@ -16,6 +41,20 @@ document.addEventListener('DOMContentLoaded', function () {
         '<text x="50%" y="50%" fill="#888" font-family="Arial" font-size="20" ' +
         'text-anchor="middle" dominant-baseline="middle">Image not found</text></svg>'
     );
+
+    // ==================================================
+    // CATEGORY CHECKS
+    // Tumatanggap ng "client", "client-photo", "client_photo", "Client Photo", atbp.
+    // para hindi mawala ang photo kahit bahagyang iba ang value sa dropdown.
+    // ==================================================
+
+    function isDesign(photo) {
+        return String(photo.category || '').toLowerCase().trim() === 'design';
+    }
+
+    function isClientPhoto(photo) {
+        return !isDesign(photo);
+    }
 
     // ==================================================
     // LOGO - pindutin para pumunta sa Dashboard
@@ -182,14 +221,19 @@ document.addEventListener('DOMContentLoaded', function () {
         img.setAttribute('data-failed', '1');
 
         console.warn(
-            'Image not found for design "' + (img.alt || '') + '". Tried: ' +
+            'Image not found for photo "' + (img.alt || '') + '". Tried: ' +
             (img.getAttribute('data-tried') || '(walang image field sa database)')
         );
 
         img.src = NO_IMAGE;
     }
 
+    // Pareho ang image fallback sa dalawang grid
     designGrid.addEventListener('error', onImgError, true);
+
+    if (clientGrid) {
+        clientGrid.addEventListener('error', onImgError, true);
+    }
 
     // ==================================================
     // RENDER
@@ -231,6 +275,30 @@ document.addEventListener('DOMContentLoaded', function () {
         }).join('');
     }
 
+    // Client photos: walang "Choose Design" button, display lang (at Delete para sa admin)
+    function renderClients(photos) {
+        if (!clientGrid) {
+            return;
+        }
+
+        if (noClients) {
+            noClients.style.display = photos.length ? 'none' : 'block';
+        }
+
+        clientGrid.innerHTML = photos.map(function (photo) {
+            return '<div class="design-card">' +
+                '<div class="photo-placeholder">' +
+                    imgTag(photo) +
+                '</div>' +
+                '<div class="photo-info">' +
+                    '<h3>' + escapeHtml(photo.title) + '</h3>' +
+                    '<p>' + escapeHtml(photo.caption) + '</p>' +
+                    deleteButton(photo) +
+                '</div>' +
+            '</div>';
+        }).join('');
+    }
+
     // ==================================================
     // LOAD
     // ==================================================
@@ -249,7 +317,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 var photos = data.photos || [];
 
-                renderDesigns(photos.filter(function (p) { return p.category === 'design'; }));
+                // Para madaling i-debug kung may mismatch sa category
+                console.log('Photos loaded:', photos.map(function (p) {
+                    return { title: p.title, category: p.category };
+                }));
+
+                renderDesigns(photos.filter(isDesign));
+                renderClients(photos.filter(isClientPhoto));
             })
             .catch(function (error) {
                 console.error('Error loading photos:', error);
@@ -274,9 +348,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 submitButton.disabled = true;
             }
 
+            // Buuin nang malinaw ang form data para sigurado ang category at image
+            var formData = new FormData();
+            var textInputs = uploadForm.querySelectorAll('input[type="text"]');
+            var select = uploadForm.querySelector('select');
+            var fileInput = uploadForm.querySelector('input[type="file"]');
+
+            formData.append('title', textInputs[0] ? textInputs[0].value : '');
+            formData.append('caption', textInputs[1] ? textInputs[1].value : '');
+
+            if (select) {
+                var opt = select.options[select.selectedIndex];
+                formData.append('category', /client/i.test(select.value + ' ' + (opt ? opt.text : ''))
+                    ? 'client' : 'design');
+            }
+
+            if (fileInput && fileInput.files[0]) {
+                formData.append('image', fileInput.files[0]);
+            }
+
             request('/api/photos', {
                 method: 'POST',
-                body: new FormData(uploadForm)
+                body: formData
             })
                 .then(function (data) {
                     if (submitButton) {
@@ -308,17 +401,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ==================================================
-    // ADMIN - DELETE
+    // ADMIN - DELETE (para sa Designs at Client Photos)
     // ==================================================
 
-    designGrid.addEventListener('click', function (event) {
+    function onDeleteClick(event) {
         var button = event.target.closest('[data-delete-id]');
 
         if (!button || !isAdmin) {
             return;
         }
 
-        if (!confirm('Delete this design?')) {
+        if (!confirm('Delete this photo?')) {
             return;
         }
 
@@ -341,7 +434,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 console.error('Error deleting photo:', error);
                 alert('An error occurred. Please try again.');
             });
-    });
+    }
+
+    designGrid.addEventListener('click', onDeleteClick);
+
+    if (clientGrid) {
+        clientGrid.addEventListener('click', onDeleteClick);
+    }
 
     // ==================================================
     // INIT
