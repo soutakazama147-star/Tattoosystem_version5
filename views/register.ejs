@@ -33,6 +33,56 @@
             border: 1px solid rgba(46, 204, 113, 0.45);
             color: #2ecc71;
         }
+
+        /* Show / hide password toggle */
+        .password-wrapper {
+            position: relative;
+            width: 100%;
+        }
+
+        .password-wrapper input {
+            width: 100%;
+            box-sizing: border-box;
+            padding-right: 44px; /* space para sa eye icon */
+        }
+
+        .toggle-password {
+            position: absolute;
+            top: 50%;
+            right: 10px;
+            transform: translateY(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            border: none;
+            background: transparent;
+            color: inherit;
+            opacity: 0.6;
+            cursor: pointer;
+        }
+
+        .toggle-password:hover,
+        .toggle-password:focus-visible {
+            opacity: 1;
+        }
+
+        .toggle-password svg {
+            width: 22px;
+            height: 22px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* Default: naka-hide ang password -> eye icon (click para i-show) */
+        .toggle-password .icon-eye-off { display: none; }
+        .toggle-password.is-visible .icon-eye { display: none; }
+        .toggle-password.is-visible .icon-eye-off { display: block; }
     </style>
 </head>
 <body>
@@ -56,12 +106,29 @@
 
             <div class="input-group">
                 <label>Password</label>
-                <input
-                    type="password"
-                    id="password"
-                    name="password"
-                    placeholder="Enter password"
-                    required>
+                <div class="password-wrapper">
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        placeholder="Enter password"
+                        required>
+
+                    <button type="button" class="toggle-password" id="togglePassword"
+                            aria-label="Show password" title="Show password">
+                        <!-- Eye (show) -->
+                        <svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <!-- Eye with slash (hide) -->
+                        <svg class="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                            <line x1="3" y1="21" x2="21" y2="3"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             <button type="submit" id="registerButton">
@@ -77,6 +144,20 @@
 
     </div>
 
+    <script>
+        (function () {
+            var input = document.getElementById('password');
+            var toggle = document.getElementById('togglePassword');
+
+            toggle.addEventListener('click', function () {
+                var show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                toggle.classList.toggle('is-visible', show);
+                toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+                toggle.setAttribute('title', show ? 'Hide password' : 'Show password');
+            });
+        })();
+    </script>
     <script src="/js/register.js"></script>
 
 </body>
