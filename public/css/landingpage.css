@@ -13,6 +13,8 @@
   --overlay:linear-gradient(rgba(11,11,13,.70), rgba(11,11,13,.78));
   /* kulay ng cards (semi-transparent para kita ang bg) */
   --card-bg:rgba(22,22,26,.85);
+  /* gaano kalayo lumalampas ang bg (nagtatago ng gray na gilid) */
+  --bg-bleed:-15%;
 }
 *{box-sizing:border-box;margin:0}
 html{
@@ -84,11 +86,12 @@ img{height:auto}
 .btn-ghost:hover{border-color:var(--red);color:var(--red)}
 
 /* ===== HERO ===== */
-/* FIX: ang background ay nasa ::before at lampas 15% sa kaliwa
+/* Ang background ay nasa ::before at lampas sa kaliwa
    (nakatago sa labas ng screen) para hindi makita ang gray na gilid ng image */
 .hero{
   position:relative;
   isolation:isolate;
+  overflow-x:clip;               /* FIX: walang sideways scroll */
   display:flex;
   align-items:center;
   justify-content:center;
@@ -104,12 +107,13 @@ img{height:auto}
   top:0;
   right:0;
   bottom:0;
-  left:-15%;
+  left:var(--bg-bleed);
   z-index:-1;
   background:
     linear-gradient(to bottom, rgba(11,11,13,var(--ov-top)), rgba(11,11,13,var(--ov-bottom))),
     url('/images/Tattoo%20No%20Matter2.jpg') right 25% / cover no-repeat,
     var(--black);
+  background-attachment:scroll;
   pointer-events:none;
 }
 .hero-inner{max-width:820px;width:100%}
@@ -139,11 +143,10 @@ img{height:auto}
 .hero-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:.8rem}
 
 /* ===== HIGHLIGHTS ===== */
-/* FIX: ang background ay nasa ::before at lampas 15% sa kaliwa
-   (nakatago sa labas ng screen) para hindi makita ang gray na gilid ng image */
 .highlights-wrap{
   position:relative;
   isolation:isolate;
+  overflow-x:clip;               /* FIX */
   background:var(--panel-2);
   padding:0 0 2.5rem;
 }
@@ -153,11 +156,12 @@ img{height:auto}
   top:0;
   right:0;
   bottom:0;
-  left:-15%;
+  left:var(--bg-bleed);
   z-index:-1;
   background:var(--overlay),
              url('/images/number2.jpg') right center / cover no-repeat,
              var(--panel-2);
+  background-attachment:scroll;
   pointer-events:none;
 }
 .highlights{
@@ -208,11 +212,10 @@ img{height:auto}
 /* Siguraduhin tama ang filename sa /images (case-sensitive!) */
 /* Walang fixed attachment: normal cover lang para hindi mag-glitch */
 
-/* FIX: #styles background ay nasa ::before at lampas 15% sa kaliwa
-   para hindi makita ang gray na gilid ng StyeBackground.jpg */
 #styles{
   position:relative;
   isolation:isolate;
+  overflow-x:clip;               /* FIX */
   background:var(--black);
 }
 #styles::before{
@@ -221,32 +224,33 @@ img{height:auto}
   top:0;
   right:0;
   bottom:0;
-  left:-15%;
+  left:var(--bg-bleed);
   z-index:-1;
   background: var(--overlay),
               url('/images/StyeBackground.jpg') right 20% / cover no-repeat,
               var(--black);
+  background-attachment:scroll;
   pointer-events:none;
 }
 
-/* FIX: #pricing background ay nasa ::before at lampas 15% sa KANAN
-   para hindi makita ang gray na gilid ng PricingBackground.jpg */
 #pricing{
   position:relative;
   isolation:isolate;
+  overflow-x:clip;               /* FIX */
   background:var(--panel-2);
 }
 #pricing::before{
   content:"";
   position:absolute;
   top:0;
-  right:-15%;
+  right:var(--bg-bleed);
   bottom:0;
   left:0;
   z-index:-1;
   background: var(--overlay),
               url('/images/PricingBackground.jpg') left 20% / cover no-repeat,
               var(--panel-2);
+  background-attachment:scroll;
   pointer-events:none;
 }
 
@@ -254,12 +258,14 @@ img{height:auto}
   background:var(--overlay),
              url('/images/number4.jpg') center / cover no-repeat,
              var(--black);
+  background-attachment:scroll;
 }
 
 #location{
   background:var(--overlay),
              url('/images/Tattoo%20No%20Matter2.jpg') center / cover no-repeat,
              var(--panel-2);
+  background-attachment:scroll;
 }
 
 /* ===== STYLES ===== */
@@ -400,6 +406,51 @@ img{height:auto}
 @media (max-width:860px){
   .link-item{display:none}
   .foot-grid{grid-template-columns:1fr 1fr}
+}
+
+/* ===== MOBILE BACKGROUND FIX (≤768px) ===== */
+/* - mas maliit ang bleed (6%) para hindi sobrang na-zoom/na-crop ang image
+   - center ang position para laging kita ang subject
+   - mas magaan ang overlay para kita ang image */
+@media (max-width:768px){
+  :root{
+    --bg-bleed:-6%;
+    --ov-top:.45;
+    --ov-bottom:.75;
+    --overlay:linear-gradient(rgba(11,11,13,.58), rgba(11,11,13,.72));
+  }
+
+  .hero::before{
+    background:
+      linear-gradient(to bottom, rgba(11,11,13,var(--ov-top)), rgba(11,11,13,var(--ov-bottom))),
+      url('/images/Tattoo%20No%20Matter2.jpg') 70% center / cover no-repeat,
+      var(--black);
+  }
+  .highlights-wrap::before{
+    background:var(--overlay),
+               url('/images/number2.jpg') center / cover no-repeat,
+               var(--panel-2);
+  }
+  #styles::before{
+    background:var(--overlay),
+               url('/images/StyeBackground.jpg') center top / cover no-repeat,
+               var(--black);
+  }
+  #pricing::before{
+    background:var(--overlay),
+               url('/images/PricingBackground.jpg') center top / cover no-repeat,
+               var(--panel-2);
+  }
+  #booking{
+    background:var(--overlay),
+               url('/images/number4.jpg') center / cover no-repeat,
+               var(--black);
+  }
+  #location{
+    background:var(--overlay),
+               url('/images/Tattoo%20No%20Matter2.jpg') 70% center / cover no-repeat,
+               var(--panel-2);
+  }
 }
 
 /* Phone */

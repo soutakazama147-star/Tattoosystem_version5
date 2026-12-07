@@ -62,6 +62,11 @@
             text-align: center;
             opacity: .7;
         }
+
+        /* Hiwalay na section para sa Client Photos */
+        .client-photos-section {
+            margin-top: 48px;
+        }
     </style>
 </head>
 
@@ -125,7 +130,7 @@
 
             <h2>Upload Photo</h2>
 
-            <p>Admin only. Add tattoo photos or designs the clients can choose from.</p>
+            <p>Admin only. Add tattoo designs for clients to choose from, or photos of finished work on clients.</p>
 
             <form id="uploadForm">
 
@@ -146,6 +151,7 @@
 
                         <select id="category" name="category">
                             <option value="design">Tattoo Design (choosable)</option>
+                            <option value="client">Client Photo (view only)</option>
                         </select>
                     </div>
 
@@ -160,8 +166,6 @@
 
             </form>
 
-        </section>
-            </div>
         </section>
 
 
@@ -184,7 +188,7 @@
 
             </div>
 
-            <!-- Rendered from MongoDB by /js/photos.js -->
+            <!-- Rendered from MongoDB by /js/photo.js -->
             <div class="gallery-grid" id="designGrid"></div>
 
             <div class="no-records" id="noDesigns">
@@ -193,11 +197,40 @@
 
         </section>
 
+
+        <!-- ==================================================
+             CLIENT PHOTOS - view only para sa client,
+             admin lang ang nakakapag-upload (gamit ang form sa taas)
+             ================================================== -->
+
+        <section class="gallery-section client-photos-section">
+
+            <div class="section-header">
+
+                <div>
+                    <h2>Client Photos</h2>
+
+                    <p>
+                        See finished tattoos on our clients.
+                    </p>
+                </div>
+
+            </div>
+
+            <!-- Rendered from MongoDB by /js/photo.js (category = "client") -->
+            <div class="gallery-grid" id="clientGrid"></div>
+
+            <div class="no-records" id="noClientPhotos">
+                No client photos yet.
+            </div>
+
+        </section>
+
     </main>
 
 
     <script src="/js/photo.js"></script>
-
+    
     <!-- HAMBURGER TOGGLE -->
     <script>
         (function () {
